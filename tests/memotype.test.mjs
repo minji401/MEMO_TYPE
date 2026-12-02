@@ -84,12 +84,37 @@ function loadLogic() {
   return factory(KEYWORDS);
 }
 
+function loadReplay(source) {
+  const state = { source, flags: [] };
+  const replay = new Function(
+    "state",
+    '"use strict";\n' + extractFunction(html, "replayTyped") + "\nreturn replayTyped;"
+  )(state);
+  return { state, replay };
+}
+
 const logic = loadLogic();
 
 test("spot logic helpers compile under strict mode", () => {
   assert.equal(typeof logic.mutateSignLine, "function");
   assert.equal(logic.mutateSignLine("    i++;"), "    i--;");
   assert.doesNotMatch(extractFunction(html, "mutateSignLine"), /\b(?:const|let|var)\s+protected\b/);
+});
+
+test("typing replay keeps indent flags local and clears deleted errors", () => {
+  const source = "  one\n    two";
+  const { state, replay } = loadReplay(source);
+  const wrong = replay("one\ntwX");
+  assert.equal(wrong.flags.includes(2), true);
+
+  state.flags = wrong.flags;
+  const previousFlags = state.flags.slice();
+  const corrected = replay("one\nt");
+
+  assert.deepEqual(state.flags, previousFlags);
+  assert.equal(corrected.flags.includes(2), false);
+  assert.deepEqual(corrected.flags.slice(0, 2), [1, 1]);
+  assert.deepEqual(corrected.flags.slice(6, 10), [1, 1, 1, 1]);
 });
 
 test("HTML has game launch, pick, range, countdown, give-up", () => {

@@ -5585,7 +5585,15 @@
       function replayTyped(typed) {
         const src = state.source;
         const flags = new Array(src.length).fill(0);
-        let i = skipIndent(0);
+        function skipTypedIndent(from) {
+          let i = from;
+          while (i < src.length && src[i] === " ") {
+            flags[i] = 1;
+            i += 1;
+          }
+          return i;
+        }
+        let i = skipTypedIndent(0);
         let consumed = 0;
         for (let t = 0; t < typed.length && i < src.length; t += 1) {
           const ch = typed[t];
@@ -5594,7 +5602,7 @@
           if (ch === expected) {
             flags[i] = 1;
             i += 1;
-            if (ch === "\n") i = afterNewline(i);
+            if (ch === "\n") i = skipTypedIndent(i);
           } else {
             flags[i] = 2;
             i += 1;
