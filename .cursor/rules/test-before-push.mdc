@@ -1,0 +1,13 @@
+---
+description: Run project tests before every git push and report the results.
+alwaysApply: true
+---
+
+# Test before push
+
+When the user asks to push (푸시, git push):
+
+1. Run `node --test tests/memotype.test.mjs` from the project root first.
+2. Tell the user the result: how many passed/failed, and what failed if anything.
+3. Push only if every test passed. If any test failed, do not push; fix or ask first.
+4. In the same reply as the push outcome, include the test summary.
