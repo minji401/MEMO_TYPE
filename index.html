@@ -569,6 +569,8 @@
       font-family: "JetBrains Mono", monospace;
       font-size: 15px;
       line-height: 1.7;
+      font-variant-ligatures: none;
+      font-feature-settings: "liga" 0, "calt" 0;
       padding: 18px 20px 24px;
       white-space: pre;
       overflow: auto;
@@ -619,6 +621,8 @@
       font-family: "JetBrains Mono", monospace;
       font-size: 13.5px;
       line-height: 1.7;
+      font-variant-ligatures: none;
+      font-feature-settings: "liga" 0, "calt" 0;
       white-space: pre-wrap;
     }
     .recite-feedback-line {
@@ -636,6 +640,27 @@
     .recite-feedback-line .fb-note {
       color: #ffb4bb;
       opacity: 0.95;
+    }
+    .recite-missing-block {
+      margin: 4px 0;
+      border-left: 3px solid var(--error);
+      border-radius: 6px;
+      background: rgba(202, 71, 84, 0.12);
+    }
+    .recite-feedback-line.missing-head {
+      color: #ff6b78;
+      font-weight: 600;
+    }
+    .recite-feedback-line.missing {
+      background: rgba(202, 71, 84, 0.12);
+      color: #ff8b96;
+    }
+    .recite-missing-block .recite-feedback-line.missing {
+      background: transparent;
+    }
+    .recite-feedback-line.missing .ln,
+    .recite-feedback-line.missing-head .ln {
+      color: var(--error);
     }
     .recite-result-actions {
       display: flex;
@@ -4284,28 +4309,30 @@
               }
             }
           }
-          out.push(t);
           if (!strip) {
+            out.push(t);
             i += 1;
             continue;
           }
           let d = 0;
           let j = i + 1;
-          let nested = false;
           for (; j < tokens.length; j += 1) {
             if (tokens[j].type === "op" && tokens[j].value === openB) {
               d += 1;
-              if (d > 1) nested = true;
             } else if (tokens[j].type === "op" && tokens[j].value === closeB) {
               d -= 1;
               if (d === 0) break;
             }
           }
-          if (nested || j >= tokens.length) {
+          if (j >= tokens.length) {
+            out.push(t);
             i += 1;
             continue;
           }
-          for (let b = i + 2; b < j; b += 1) out.push(tokens[b]);
+          out.push(t);
+          const bodyStart = i + 2;
+          const body = stripOptionalControlBraces(tokens.slice(bodyStart, j));
+          body.forEach(function (token) { out.push(token); });
           i = j + 1;
         }
         return out;
@@ -4313,6 +4340,7 @@
 
       function compareCodesFlexible(expectedSrc, typedSrc, lang) {
         const kw = gradeKeywordSet(lang);
+        const expLines = String(expectedSrc || "").replace(/\r\n/g, "\n").split("\n");
         const exp = stripOptionalControlBraces(tokenizeForGrade(expectedSrc));
         const got = stripOptionalControlBraces(tokenizeForGrade(typedSrc));
         const map = {};
@@ -4328,6 +4356,12 @@
           directions[0][j] = 3;
         }
 
+        const expLineBounds = {};
+        exp.forEach(function (tok, idx) {
+          if (!expLineBounds[tok.line]) expLineBounds[tok.line] = { first: idx, last: idx };
+          else expLineBounds[tok.line].last = idx;
+        });
+
         function addIssue(line, message) {
           issues.push({ line: Math.max(1, line || 1), message: message });
         }
@@ -4342,6 +4376,169 @@
             return isFixedId(expected.value) || isFixedId(typed.value) ? 1 : 0;
           }
           return expected.type === typed.type && expected.value === typed.value ? 0 : 1;
+        }
+
+        function formatTokenRun(tokens) {
+          let out = "";
+          const spaceAfterOp = new Set(["=", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "%", "+=", "-=", "*=", "/=", "%=", "<", ">", "|", "&", "^", ":", "?", ",", ";"]);
+          const spaceBeforeOp = new Set(["=", "==", "!=", "<=", ">=", "&&", "||", "+", "-", "*", "/", "%", "+=", "-=", "*=", "/=", "%=", "<", ">", "|", "&", "^", "?"]);
+          const ctrlKeywords = new Set(["if", "for", "while", "switch", "catch", "return", "elif"]);
+          for (let k = 0; k < tokens.length; k += 1) {
+            const cur = tokens[k];
+            const val = cur.display != null ? cur.display : cur.value;
+            if (k === 0) {
+              out += val;
+              continue;
+            }
+            const prev = tokens[k - 1];
+            let needSpace = false;
+            if (prev.type === "op" && (prev.value === "," || prev.value === ";")) {
+              needSpace = true;
+            } else if (cur.type === "op" && cur.value === "(") {
+              needSpace = prev.type === "id" && ctrlKeywords.has(prev.value);
+            } else if (cur.type === "op" && (cur.value === ")" || cur.value === "]" || cur.value === "[" || cur.value === ";" || cur.value === "," || cur.value === "." || cur.value === "->" || cur.value === "::" || cur.value === "++" || cur.value === "--")) {
+              needSpace = false;
+            } else if (prev.type === "op" && (prev.value === "(" || prev.value === "[" || prev.value === "." || prev.value === "->" || prev.value === "::" || prev.value === "!" || prev.value === "~")) {
+              needSpace = false;
+            } else if (prev.type === "op" && (prev.value === "-" || prev.value === "+" || prev.value === "*" || prev.value === "&")) {
+              const prevPrev = k >= 2 ? tokens[k - 2] : null;
+              const isUnary = !prevPrev ||
+                (prevPrev.type === "op" && prevPrev.value !== ")" && prevPrev.value !== "]" && prevPrev.value !== "++" && prevPrev.value !== "--") ||
+                (prevPrev.type === "id" && ctrlKeywords.has(prevPrev.value));
+              needSpace = !isUnary;
+            } else if (cur.type === "op" && spaceBeforeOp.has(cur.value)) {
+              needSpace = true;
+            } else if (prev.type === "op" && spaceAfterOp.has(prev.value)) {
+              needSpace = true;
+            } else if (prev.type !== "op" && cur.type !== "op") {
+              needSpace = true;
+            } else if (cur.type === "op" && cur.value === "{") {
+              needSpace = true;
+            }
+            out += (needSpace ? " " : "") + val;
+          }
+          return out;
+        }
+
+        function extractMissingFuncNames(lines) {
+          const skip = new Set(["if", "for", "while", "switch", "catch", "return", "else", "sizeof", "elif"]);
+          const names = [];
+          lines.forEach(function (rawLine) {
+            const line = String(rawLine || "").trim();
+            if (!line || line.endsWith(";")) return;
+            const m = lang === "python"
+              ? line.match(/^(?:async\s+)?def\s+([A-Za-z_]\w*)\s*\(/)
+              : line.match(/^(?:[\w:*&<>\[\]]+\s+)+[*&]*([A-Za-z_]\w*)\s*\([^;]*$/);
+            if (m && m[1] && !skip.has(m[1]) && names.indexOf(m[1]) === -1) {
+              names.push(m[1]);
+            }
+          });
+          return names;
+        }
+
+        function isExactMatchPair(entry) {
+          return !!entry && entry.type === "pair" &&
+            entry.expected.type === entry.typed.type &&
+            entry.expected.value === entry.typed.value;
+        }
+
+        function missingBoundaryScore(arr, start, end) {
+          const firstExp = arr[start].expected;
+          const lastExp = arr[end].expected;
+          const prevExp = start > 0 ? arr[start - 1].expected : null;
+          const nextExp = end + 1 < arr.length ? arr[end + 1].expected : null;
+          let score = 0;
+          if (!prevExp || prevExp.line !== firstExp.line) score += 4;
+          if (!nextExp || nextExp.line !== lastExp.line) score += 4;
+          if (prevExp && (prevExp.value === "}" || prevExp.value === ";")) score += 2;
+          if (lastExp.value === "}" || lastExp.value === ";") score += 2;
+          if (firstExp.value !== "}" && firstExp.value !== ";") score += 2;
+          if (start > 0 && arr[start - 1].type === "pair" &&
+              (end + 1 >= arr.length || arr[end + 1].type !== "pair" ||
+               arr[start - 1].typed.line !== arr[end + 1].typed.line)) {
+            score += 1;
+          }
+          return score;
+        }
+
+        function slideMissingRuns(arr) {
+          let idx = 0;
+          while (idx < arr.length) {
+            if (arr[idx].type !== "missing") {
+              idx += 1;
+              continue;
+            }
+            let start = idx;
+            let end = idx;
+            while (end + 1 < arr.length && arr[end + 1].type === "missing") end += 1;
+            const runLen = end - start + 1;
+            if (runLen >= 2) {
+              let minStart = start;
+              while (minStart > 0 && isExactMatchPair(arr[minStart - 1]) &&
+                  arr[minStart + runLen - 1].expected.type === arr[minStart - 1].expected.type &&
+                  arr[minStart + runLen - 1].expected.value === arr[minStart - 1].expected.value) {
+                minStart -= 1;
+              }
+              // First shift back to minStart on a scratch view, or slide step by step cleanly.
+              while (start > minStart) {
+                const prevPair = arr[start - 1];
+                const lastMiss = arr[end];
+                arr[start - 1] = { type: "missing", expected: prevPair.expected, typedBefore: prevPair.gotIdx, expIdx: prevPair.expIdx };
+                for (let k = start; k < end; k += 1) arr[k].typedBefore = prevPair.gotIdx;
+                arr[end] = { type: "pair", expected: lastMiss.expected, typed: prevPair.typed, expIdx: lastMiss.expIdx, gotIdx: prevPair.gotIdx };
+                start -= 1;
+                end -= 1;
+              }
+              let bestShift = 0;
+              let bestScore = missingBoundaryScore(arr, start, end);
+              let shifts = 0;
+              let curStart = start;
+              let curEnd = end;
+              while (curEnd + 1 < arr.length && isExactMatchPair(arr[curEnd + 1]) &&
+                  arr[curStart].expected.type === arr[curEnd + 1].expected.type &&
+                  arr[curStart].expected.value === arr[curEnd + 1].expected.value) {
+                const firstMiss = arr[curStart];
+                const nextPair = arr[curEnd + 1];
+                arr[curStart] = { type: "pair", expected: firstMiss.expected, typed: nextPair.typed, expIdx: firstMiss.expIdx, gotIdx: nextPair.gotIdx };
+                for (let k = curStart + 1; k <= curEnd; k += 1) arr[k].typedBefore = nextPair.gotIdx + 1;
+                arr[curEnd + 1] = { type: "missing", expected: nextPair.expected, typedBefore: nextPair.gotIdx + 1, expIdx: nextPair.expIdx };
+                curStart += 1;
+                curEnd += 1;
+                shifts += 1;
+                const sc = missingBoundaryScore(arr, curStart, curEnd);
+                if (sc >= bestScore) {
+                  bestScore = sc;
+                  bestShift = shifts;
+                }
+              }
+              while (shifts > bestShift) {
+                const prevPair = arr[curStart - 1];
+                const lastMiss = arr[curEnd];
+                arr[curStart - 1] = { type: "missing", expected: prevPair.expected, typedBefore: prevPair.gotIdx, expIdx: prevPair.expIdx };
+                for (let k = curStart; k < curEnd; k += 1) arr[k].typedBefore = prevPair.gotIdx;
+                arr[curEnd] = { type: "pair", expected: lastMiss.expected, typed: prevPair.typed, expIdx: lastMiss.expIdx, gotIdx: prevPair.gotIdx };
+                curStart -= 1;
+                curEnd -= 1;
+                shifts -= 1;
+              }
+              end = curEnd;
+            }
+            idx = end + 1;
+          }
+        }
+
+        function hasUnbalancedBrackets(tokens) {
+          let p = 0;
+          let b = 0;
+          for (let k = 0; k < tokens.length; k += 1) {
+            const v = tokens[k].value;
+            if (v === "(") p += 1;
+            else if (v === ")") p -= 1;
+            else if (v === "[") b += 1;
+            else if (v === "]") b -= 1;
+            if (p < 0 || b < 0) return true;
+          }
+          return p !== 0 || b !== 0;
         }
 
         for (let i = 1; i <= exp.length; i += 1) {
@@ -4375,65 +4572,186 @@
         while (i > 0 || j > 0) {
           const direction = directions[i][j];
           if (i > 0 && j > 0 && direction === 1) {
-            aligned.push({ type: "pair", expected: exp[i - 1], typed: got[j - 1] });
+            aligned.push({ type: "pair", expected: exp[i - 1], typed: got[j - 1], expIdx: i - 1, gotIdx: j - 1 });
             i -= 1;
             j -= 1;
           } else if (i > 0 && (j === 0 || direction === 2)) {
-            aligned.push({ type: "missing", expected: exp[i - 1], typedBefore: j });
+            aligned.push({ type: "missing", expected: exp[i - 1], typedBefore: j, expIdx: i - 1 });
             i -= 1;
           } else {
-            aligned.push({ type: "extra", typed: got[j - 1] });
+            aligned.push({ type: "extra", typed: got[j - 1], gotIdx: j - 1 });
             j -= 1;
           }
         }
         aligned.reverse();
+        slideMissingRuns(aligned);
 
         aligned.forEach(function (item) {
-          if (item.type === "extra") {
-            addIssue(item.typed.line, "추가된 토큰 '" + item.typed.value + "'");
+          if (item.type === "extra" || item.type === "missing") {
+            item.ok = false;
             return;
           }
-          if (item.type === "missing") {
-            const line = item.typedBefore > 0
-              ? got[item.typedBefore - 1].line
-              : (got.length ? got[0].line : item.expected.line);
-            addIssue(line, "빠진 토큰 '" + item.expected.value + "'");
-            return;
-          }
-
           const te = item.expected;
           const tg = item.typed;
           if (te.type === "id" && tg.type === "id") {
             if (isFixedId(te.value) || isFixedId(tg.value)) {
-              if (te.value !== tg.value) {
-                addIssue(tg.line, "'" + tg.value + "' 대신 '" + te.value + "' 가 필요합니다");
-              }
+              item.ok = te.value === tg.value;
             } else if (map[tg.value]) {
-              if (map[tg.value] !== te.value) {
-                addIssue(tg.line, "이름 '" + tg.value + "' 사용이 일관되지 않습니다 (여기선 '" + te.value + "' 자리)");
-              }
+              item.ok = map[tg.value] === te.value;
             } else if (rev[te.value] && rev[te.value] !== tg.value) {
-              addIssue(tg.line, "'" + te.value + "' 자리에 '" + rev[te.value] + "' 대신 '" + tg.value + "' 가 왔습니다");
+              item.ok = false;
             } else {
               map[tg.value] = te.value;
               rev[te.value] = tg.value;
+              item.ok = true;
             }
-          } else if (te.type !== tg.type || te.value !== tg.value) {
-            addIssue(tg.line, "'" + tg.value + "' 대신 '" + te.value + "' 가 필요합니다");
+          } else {
+            item.ok = te.type === tg.type && te.value === tg.value;
           }
         });
 
+        function expectedTokenForDisplay(te) {
+          const mapped = (te.type === "id" && !isFixedId(te.value) && rev[te.value]) ? rev[te.value] : te.value;
+          return { type: te.type, value: te.value, display: mapped, line: te.line };
+        }
+
+        const missingBlocks = [];
+        const inlineByLine = {};
+        let idx = 0;
+        while (idx < aligned.length) {
+          if (aligned[idx].ok) {
+            idx += 1;
+            continue;
+          }
+          const start = idx;
+          let end = idx;
+          while (end + 1 < aligned.length && !aligned[end + 1].ok) end += 1;
+          const expectedTokens = [];
+          const typedTokens = [];
+          let firstExpIdx = -1;
+          let lastExpIdx = -1;
+          for (let k = start; k <= end; k += 1) {
+            const entry = aligned[k];
+            if (entry.expected) {
+              expectedTokens.push(expectedTokenForDisplay(entry.expected));
+              if (firstExpIdx === -1) firstExpIdx = entry.expIdx;
+              lastExpIdx = entry.expIdx;
+            }
+            if (entry.typed) {
+              typedTokens.push(entry.typed);
+            }
+          }
+          const typedBefore = aligned[start].type === "missing"
+            ? aligned[start].typedBefore
+            : (aligned[start].gotIdx != null ? aligned[start].gotIdx : 0);
+
+          let isMissingBlock = false;
+          if (typedTokens.length === 0 && expectedTokens.length > 0) {
+            const firstLine = expectedTokens[0].line;
+            const lastLine = expectedTokens[expectedTokens.length - 1].line;
+            const startsAtLine = expLineBounds[firstLine] && firstExpIdx === expLineBounds[firstLine].first;
+            const endsAtLine = expLineBounds[lastLine] && lastExpIdx === expLineBounds[lastLine].last;
+            if ((startsAtLine && endsAtLine && (lastLine > firstLine || expectedTokens.length >= 2)) ||
+                (lastLine > firstLine && expectedTokens.length >= 4)) {
+              isMissingBlock = true;
+              const blockLines = expLines.slice(firstLine - 1, lastLine);
+              while (blockLines.length > 1 && !blockLines[blockLines.length - 1].trim()) blockLines.pop();
+              const funcNames = extractMissingFuncNames(blockLines);
+              let label = "누락된 줄";
+              if (funcNames.length) {
+                label = "누락된 함수: " + funcNames.join(", ");
+              } else if (blockLines.length >= 2) {
+                label = "누락된 코드 (" + blockLines.length + "줄)";
+              }
+              const afterLine = typedBefore > 0 ? got[typedBefore - 1].line : 0;
+              missingBlocks.push({
+                afterLine: afterLine,
+                label: label,
+                lines: blockLines,
+                startExpectedLine: firstLine,
+                endExpectedLine: lastLine
+              });
+            }
+          }
+
+          if (!isMissingBlock) {
+            const targetLine = typedTokens.length > 0
+              ? typedTokens[0].line
+              : (typedBefore > 0
+                ? got[typedBefore - 1].line
+                : (got.length ? got[0].line : expectedTokens[0].line));
+            if (!inlineByLine[targetLine]) inlineByLine[targetLine] = [];
+            inlineByLine[targetLine].push({
+              start: start,
+              end: end,
+              typedTokens: typedTokens,
+              expectedTokens: expectedTokens
+            });
+          }
+          idx = end + 1;
+        }
+
+        function formatHunk(typedTokens, expectedTokens) {
+          const typedStr = formatTokenRun(typedTokens);
+          const expectedStr = formatTokenRun(expectedTokens);
+          if (typedTokens.length > 0 && expectedTokens.length > 0) {
+            return typedStr + " -> " + expectedStr;
+          }
+          if (expectedTokens.length > 0) {
+            if (expectedTokens.length === 1) {
+              return "빠진 토큰 '" + expectedStr + "'";
+            }
+            return "빠짐: " + expectedStr;
+          }
+          return "불필요: " + typedStr;
+        }
+
         const byLine = {};
-        issues.forEach(function (issue) {
-          if (!byLine[issue.line]) byLine[issue.line] = [];
-          if (byLine[issue.line].indexOf(issue.message) === -1) byLine[issue.line].push(issue.message);
+        Object.keys(inlineByLine).map(Number).sort(function (a, b) { return a - b; }).forEach(function (lineNum) {
+          const hunks = inlineByLine[lineNum];
+          let shouldMerge = hunks.length > 1 && hunks.some(function (h) {
+            return hasUnbalancedBrackets(h.expectedTokens) || hasUnbalancedBrackets(h.typedTokens);
+          });
+          if (shouldMerge) {
+            const firstStart = hunks[0].start;
+            const lastEnd = hunks[hunks.length - 1].end;
+            const mergedTyped = [];
+            const mergedExpected = [];
+            let sameLine = true;
+            for (let k = firstStart; k <= lastEnd; k += 1) {
+              const entry = aligned[k];
+              if (entry.typed && entry.typed.line !== lineNum) {
+                sameLine = false;
+                break;
+              }
+              if (entry.typed) mergedTyped.push(entry.typed);
+              if (entry.expected) mergedExpected.push(expectedTokenForDisplay(entry.expected));
+            }
+            if (sameLine && mergedTyped.length > 0 && mergedExpected.length > 0) {
+              const msg = formatHunk(mergedTyped, mergedExpected);
+              byLine[lineNum] = [msg];
+              addIssue(lineNum, msg);
+              return;
+            }
+          }
+          const messages = [];
+          hunks.forEach(function (h) {
+            const msg = formatHunk(h.typedTokens, h.expectedTokens);
+            if (messages.indexOf(msg) === -1) messages.push(msg);
+            addIssue(lineNum, msg);
+          });
+          byLine[lineNum] = [messages.join(", ")];
         });
+
         const wrongLines = Object.keys(byLine).map(Number).sort(function (a, b) { return a - b; });
+        const missingLineCount = missingBlocks.reduce(function (sum, b) { return sum + b.lines.length; }, 0);
+        const totalWrongCount = wrongLines.length + missingLineCount;
         return {
-          ok: wrongLines.length === 0,
-          wrongCount: wrongLines.length,
+          ok: totalWrongCount === 0,
+          wrongCount: totalWrongCount,
           wrongLines: wrongLines,
           byLine: byLine,
+          missingBlocks: missingBlocks,
           issues: issues
         };
       }
@@ -4457,18 +4775,46 @@
       function buildReciteFeedbackHtml(typedSrc, grade) {
         const lines = String(typedSrc || "").replace(/\r\n/g, "\n").split("\n");
         if (!lines.length) lines.push("");
-        let html = "";
+        const missingAfter = {};
+        (grade.missingBlocks || []).forEach(function (block) {
+          const key = Math.min(lines.length, Math.max(0, Number(block.afterLine || 0)));
+          if (!missingAfter[key]) missingAfter[key] = [];
+          missingAfter[key].push(block);
+        });
+
+        function renderMissingBlocks(key) {
+          const list = missingAfter[key];
+          if (!list || !list.length) return "";
+          return list.map(function (block) {
+            if (block.lines.length === 1 && block.label === "누락된 줄") {
+              return '<div class="recite-feedback-line missing"><span class="ln">+</span><span>' +
+                (block.lines[0] ? esc(block.lines[0]) : "&nbsp;") +
+                '<span class="fb-note">  // 누락된 줄</span></span></div>';
+            }
+            return '<div class="recite-missing-block">' +
+              '<div class="recite-feedback-line missing-head"><span class="ln">!</span><span>// ' +
+              esc(block.label) + "</span></div>" +
+              block.lines.map(function (ml) {
+                return '<div class="recite-feedback-line missing"><span class="ln">+</span><span>' +
+                  (ml ? esc(ml) : "&nbsp;") + "</span></div>";
+              }).join("") +
+              "</div>";
+          }).join("");
+        }
+
+        let html = renderMissingBlocks(0);
         lines.forEach(function (line, idx) {
           const n = idx + 1;
-          const notes = grade.byLine[n] || [];
+          const notes = (grade.byLine && grade.byLine[n]) || [];
           const bad = notes.length > 0;
           html += '<div class="recite-feedback-line' + (bad ? " bad" : "") + '">';
           html += '<span class="ln">' + n + "</span>";
           html += "<span>" + (line ? esc(line) : "&nbsp;");
           if (bad) {
-            html += '<span class="fb-note">  // ' + esc(notes.join(" · ")) + "</span>";
+            html += '<span class="fb-note">  // ' + esc(notes.join(", ")) + "</span>";
           }
           html += "</span></div>";
+          html += renderMissingBlocks(n);
         });
         return html;
       }
@@ -4486,9 +4832,35 @@
         if (lang === "python") {
           return /^(?:(?:async)\s+)?(?:if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b.*:\s*$/.test(trimmed);
         }
-        return /\{$/.test(trimmed) ||
+        return trimmed.endsWith("{") ||
           /\b(?:if|for|while|switch)\s*\(.*\)\s*$/.test(trimmed) ||
           /\b(?:else|do)\s*$/.test(trimmed);
+      }
+
+      function reciteNextIndentAfterStatement(value, lineStart, before, indent, lang) {
+        if (lang === "python" || !/;\s*(?:\/\/.*)?$/.test(String(before || "").trim())) return indent;
+        const unit = reciteIndentUnit(lang);
+        let nextIndent = indent;
+        let cursor = lineStart;
+        while (nextIndent.length >= unit.length && cursor > 0) {
+          let previousEnd = cursor - 1;
+          let previousStart = value.lastIndexOf("\n", previousEnd - 1) + 1;
+          let previousLine = value.slice(previousStart, previousEnd);
+          while (!previousLine.trim() && previousStart > 0) {
+            cursor = previousStart;
+            previousEnd = cursor - 1;
+            previousStart = value.lastIndexOf("\n", previousEnd - 1) + 1;
+            previousLine = value.slice(previousStart, previousEnd);
+          }
+          const previousIndentMatch = previousLine.match(/^[ \t]*/);
+          const previousIndent = previousIndentMatch ? previousIndentMatch[0] : "";
+          const header = previousLine.trim();
+          if (previousIndent.length + unit.length !== nextIndent.length ||
+              !reciteShouldIncreaseIndent(header, lang) || header.endsWith("{")) break;
+          nextIndent = previousIndent;
+          cursor = previousStart;
+        }
+        return nextIndent;
       }
 
       function reciteOutdent(indent, lang) {
@@ -4578,6 +4950,8 @@
             return;
           }
           indent = nextIndent;
+        } else {
+          indent = reciteNextIndentAfterStatement(value, lineStart, before, indent, lang);
         }
         insertReciteText(editor, "\n" + indent);
       }

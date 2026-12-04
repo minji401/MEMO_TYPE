@@ -264,9 +264,11 @@ test("typing is locked until countdown finishes", () => {
 
 test("recite game uses free editor submit and large result modal", () => {
   assert.match(html, /id="reciteEditor"/);
+  assert.match(html, /\.recite-editor\s*\{[^}]*font-variant-ligatures:\s*none;[^}]*font-feature-settings:\s*"liga"\s+0,\s*"calt"\s+0;/s);
   assert.match(html, /id="reciteSubmitBtn"/);
   assert.match(html, /id="reciteResultOverlay"/);
   assert.match(html, /recite-result-modal/);
+  assert.match(html, /\.recite-feedback-code\s*\{[^}]*font-variant-ligatures:\s*none;[^}]*font-feature-settings:\s*"liga"\s+0,\s*"calt"\s+0;/s);
   assert.match(html, /80vh/);
   assert.match(html, /body\.recite-game\s+\.code-scroll/);
   assert.match(extractFunction(html, "submitReciteGame"), /compareCodesFlexible/);
@@ -314,6 +316,30 @@ test("recite indentation follows block headers across supported languages", () =
   ].forEach(([line, lang, expected]) => {
     assert.equal(shouldIncreaseIndent(line, lang), expected, line + " (" + lang + ")");
   });
+});
+
+test("recite dedents after the single unbraced C-family control statement", () => {
+  const nextIndent = new Function(
+    '"use strict";\n' +
+      extractFunction(html, "reciteIndentUnit") + "\n" +
+      extractFunction(html, "reciteShouldIncreaseIndent") + "\n" +
+      extractFunction(html, "reciteNextIndentAfterStatement") +
+      "\nreturn reciteNextIndentAfterStatement;"
+  )();
+  function indentAfter(value, lang) {
+    const lineStart = value.lastIndexOf("\n") + 1;
+    const before = value.slice(lineStart);
+    const match = before.match(/^[ \t]*/);
+    return nextIndent(value, lineStart, before, match ? match[0] : "", lang);
+  }
+
+  assert.equal(indentAfter("if (ready)\n    return NULL;", "c"), "");
+  assert.equal(indentAfter("if (outer)\n    if (inner)\n        return NULL;", "c"), "");
+  assert.equal(indentAfter("if (ready) {\n    return NULL;", "c"), "    ");
+  assert.equal(indentAfter("if ready:\n    return None;", "python"), "    ");
+  const handlerStart = html.indexOf("function handleReciteEditorKeydown(");
+  const handlerEnd = html.indexOf("function renderReciteEditor(", handlerStart);
+  assert.match(html.slice(handlerStart, handlerEnd), /reciteNextIndentAfterStatement/);
 });
 
 test("flexible grader allows renamed idents and brace layout differences", () => {
@@ -365,6 +391,31 @@ test("recite grading preserves arrow and not-equal operators", () => {
   assert.deepEqual(result.wrongLines, []);
 });
 
+test("recite grading handles optional nested control braces", () => {
+  const expected = [
+    "while (front < rear) {",
+    "    TreeNode* cur = queue[front++];",
+    "    if (cur->left != NULL) {",
+    "        queue[rear++] = cur->left;",
+    "    }",
+    "    if (cur->right != NULL) {",
+    "        queue[rear++] = cur->right;",
+    "    }",
+    "}"
+  ].join("\n");
+  const typed = [
+    "while (front < rear) {",
+    "    TreeNode* cur = queue[front++];",
+    "    if (cur->left != NULL) queue[rear++] = cur->left;",
+    "    if (cur->right != NULL) queue[rear++] = cur->right;",
+    "}"
+  ].join("\n");
+
+  const result = logic.compareCodesFlexible(expected, typed, "c");
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.wrongLines, []);
+});
+
 test("flexible grader does not cascade after a missing token", () => {
   const expected = [
     "int main() {",
@@ -383,6 +434,90 @@ test("flexible grader does not cascade after a missing token", () => {
   assert.equal(result.ok, false);
   assert.deepEqual(result.wrongLines, [2]);
   assert.match(result.byLine[2].join(" "), /빠진 토큰 ';'/);
+});
+
+test("flexible grader summarizes inline replacements concisely as A -> B", () => {
+  const expected = [
+    "TreeNode* Make(Element item) {",
+    "    return Create(item);",
+    "}"
+  ].join("\n");
+  const typedNull = [
+    "TreeNode* Make(Element item) {",
+    "    return NULL;",
+    "}"
+  ].join("\n");
+  const r1 = logic.compareCodesFlexible(expected, typedNull, "c");
+  assert.equal(r1.ok, false);
+  assert.deepEqual(r1.wrongLines, [2]);
+  assert.deepEqual(r1.byLine[2], ["NULL -> Create(item)"]);
+
+  const typedBare = [
+    "TreeNode* Make(Element item) {",
+    "    return item;",
+    "}"
+  ].join("\n");
+  const r2 = logic.compareCodesFlexible(expected, typedBare, "c");
+  assert.equal(r2.ok, false);
+  assert.deepEqual(r2.wrongLines, [2]);
+  assert.deepEqual(r2.byLine[2], ["item -> Create(item)"]);
+});
+
+test("flexible grader reports omitted functions as a red missing block instead of token soup", () => {
+  const expected = [
+    "bool IsEmpty(TreeNode *bt)",
+    "{",
+    "    if (bt == NULL)",
+    "        return true;",
+    "    else",
+    "        return false;",
+    "}",
+    "",
+    "Element GetData(TreeNode *bt)",
+    "{",
+    "    if (IsEmpty(bt))",
+    "        return -1;",
+    "    return bt->data;",
+    "}",
+    "",
+    "TreeNode* LeftTree(TreeNode *bt)",
+    "{",
+    "    return bt->left;",
+    "}"
+  ].join("\n");
+  const typed = [
+    "bool IsEmpty(TreeNode *bt)",
+    "{",
+    "    if (bt == NULL)",
+    "        return true;",
+    "    else",
+    "        return false;",
+    "}",
+    "TreeNode* LeftTree(TreeNode *bt)",
+    "{",
+    "    return bt->left;",
+    "}"
+  ].join("\n");
+
+  const result = logic.compareCodesFlexible(expected, typed, "c");
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.wrongLines, []);
+  assert.equal(result.missingBlocks.length, 1);
+  assert.equal(result.missingBlocks[0].afterLine, 7);
+  assert.equal(result.missingBlocks[0].label, "누락된 함수: GetData");
+  assert.equal(result.missingBlocks[0].lines[0], "Element GetData(TreeNode *bt)");
+  assert.equal(result.missingBlocks[0].lines[result.missingBlocks[0].lines.length - 1], "}");
+  assert.equal(result.wrongCount, result.missingBlocks[0].lines.length);
+
+  const buildFeedback = new Function(
+    "esc",
+    '"use strict";\n' + extractFunction(html, "buildReciteFeedbackHtml") + "\nreturn buildReciteFeedbackHtml;"
+  )((s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"));
+  const rendered = buildFeedback(typed, result);
+  assert.match(rendered, /recite-missing-block/);
+  assert.match(rendered, /누락된 함수: GetData/);
+  assert.match(rendered, /Element GetData\(TreeNode \*bt\)/);
+  assert.doesNotMatch(rendered, /recite-feedback-line bad/);
 });
 
 test("give up exits without saveRecord", () => {
