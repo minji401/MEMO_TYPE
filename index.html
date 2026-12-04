@@ -1131,11 +1131,18 @@
 
     .mypage-section { margin-bottom: 22px; }
     .mypage-section h3 { font-size: 15px; margin-bottom: 10px; color: var(--caret); }
+    #mypageBody {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
     .mypage-summary {
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
       margin-bottom: 14px;
+      flex: 0 0 auto;
     }
     .mypage-summary .chip {
       background: var(--bg);
@@ -1157,18 +1164,53 @@
       font-weight: 600;
     }
     .mypage-panel {
+      flex: 1 1 0;
+      min-height: 0;
       background: var(--bg);
       border: 1px solid var(--sub-alt);
       border-radius: 12px;
-      min-height: 320px;
       padding: 16px;
       overflow: auto;
+    }
+    .mypage-panel.is-trend {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .mypage-trend-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      flex: 0 0 auto;
+    }
+    .mypage-trend-head h3 {
+      margin: 0;
+      color: var(--caret);
+    }
+    .mypage-trend-select {
+      background: var(--bg-elev);
+      color: var(--text);
+      border: 1px solid var(--sub-alt);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      outline: none;
+      max-width: min(320px, 100%);
+    }
+    .mypage-trend-select:hover,
+    .mypage-trend-select:focus {
+      border-color: var(--caret);
     }
     .mypage-tabs {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       margin-top: 14px;
+      flex: 0 0 auto;
     }
     .mypage-tabs button {
       border: 1px solid var(--sub-alt);
@@ -1267,6 +1309,29 @@
       display: block;
       margin-bottom: 8px;
       color: var(--text);
+    }
+    .mypage-panel.is-trend .mypage-line-block {
+      flex: 1 1 0;
+      min-height: 0;
+      margin-bottom: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .mypage-panel.is-trend .mypage-line-wrap {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .mypage-panel.is-trend .mypage-line-wrap svg {
+      flex: 1 1 0;
+      height: 0;
+      min-height: 90px;
+      max-height: 300px;
+      aspect-ratio: auto;
+    }
+    .mypage-panel.is-trend .mypage-line-axis {
+      flex: 0 0 auto;
     }
     .mypage-line-wrap {
       position: relative;
@@ -1378,6 +1443,49 @@
     .mypage-table td:nth-child(5),
     .mypage-table th:nth-child(5) {
       text-align: right;
+    }
+    .mypage-pagination {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+    .mypage-pagination .page-btn {
+      min-width: 30px;
+      height: 30px;
+      padding: 0 8px;
+      border: 1px solid var(--sub-alt);
+      background: var(--bg-soft);
+      color: var(--text);
+      border-radius: 6px;
+      font-size: 12px;
+      font-family: "JetBrains Mono", monospace;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mypage-pagination .page-btn:hover:not(:disabled) {
+      border-color: var(--caret);
+      color: var(--caret);
+    }
+    .mypage-pagination .page-btn.active {
+      background: var(--caret-dim);
+      border-color: var(--caret);
+      color: var(--caret);
+      font-weight: 600;
+    }
+    .mypage-pagination .page-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    .mypage-pagination .page-ellipsis {
+      color: var(--sub);
+      font-size: 12px;
+      padding: 0 4px;
+      user-select: none;
     }
     .record-list { display: flex; flex-direction: column; gap: 8px; }
     .record-row {
@@ -2382,7 +2490,9 @@
         keyStats: {},
         codeTrends: {},
         lastKeyAt: null,
-        mypageTab: "speed"
+        mypageTab: "speed",
+        mypagePages: { practice: 1, recite: 1, spot: 1 },
+        mypageTrendKey: ""
       };
       let countdownTimers = [];
 
@@ -4559,6 +4669,7 @@
       function beginGamePlay(kind, snippet, pool) {
         closeOverlay("gamePickOverlay");
         closeOverlay("gameRangeOverlay");
+        if (document.body.classList.contains("view-mypage")) closeMyPage();
         const lang = snippetLang(snippet);
         state.lang = lang;
         state.raw = snippet.code;
@@ -5377,8 +5488,21 @@
         });
       }
 
-      function renderKeyStatGrid(formatter) {
+      const MYPAGE_PAGE_SIZE = 5;
+
+      function compareKeyHits(a, b) {
+        const diff = (state.keyStats[b].hits || 0) - (state.keyStats[a].hits || 0);
+        return diff !== 0 ? diff : a.localeCompare(b);
+      }
+
+      function compareKeyAcc(a, b) {
+        const diff = keyAccuracy(b) - keyAccuracy(a);
+        return diff !== 0 ? diff : a.localeCompare(b);
+      }
+
+      function renderKeyStatGrid(formatter, comparator) {
         const keys = keyStatEntries();
+        if (typeof comparator === "function") keys.sort(comparator);
         if (!keys.length) return '<p class="note">연습하면서 친 영어·기호 글자가 여기에 쌓입니다.</p>';
         return '<div class="mypage-key-grid">' + keys.map(function (ch) {
           return '<div class="item"><span class="ch">' + esc(keyDisplay(ch)) +
@@ -5402,6 +5526,71 @@
         return html;
       }
 
+      function buildPaginationItems(current, total) {
+        if (total <= 1) return [1];
+        if (total <= 5) {
+          const all = [];
+          for (let i = 1; i <= total; i += 1) all.push(i);
+          return all;
+        }
+        let winStart = current - 1;
+        let winEnd = current + 1;
+        if (current <= 2) {
+          winStart = 1;
+          winEnd = 3;
+        } else if (current >= total - 1) {
+          winStart = total - 2;
+          winEnd = total;
+        }
+        const set = new Set([1, total]);
+        for (let p = Math.max(1, winStart); p <= Math.min(total, winEnd); p += 1) {
+          set.add(p);
+        }
+        const sorted = Array.from(set).sort(function (a, b) { return a - b; });
+        const items = [];
+        for (let i = 0; i < sorted.length; i += 1) {
+          const p = sorted[i];
+          if (i > 0) {
+            const prev = sorted[i - 1];
+            if (p - prev === 2) items.push(prev + 1);
+            else if (p - prev > 2) items.push("...");
+          }
+          items.push(p);
+        }
+        return items;
+      }
+
+      function renderMyPagePagination(tab, page, totalPages) {
+        const items = buildPaginationItems(page, totalPages);
+        let html = '<div class="mypage-pagination" data-page-tab="' + esc(tab) + '">';
+        html += '<button type="button" class="page-btn" data-page="' + (page - 1) + '"' +
+          (page <= 1 ? " disabled" : "") + ' aria-label="이전 페이지">&lt;</button>';
+        items.forEach(function (item) {
+          if (item === "...") {
+            html += '<span class="page-ellipsis">...</span>';
+          } else {
+            html += '<button type="button" class="page-btn' + (item === page ? " active" : "") +
+              '" data-page="' + item + '">' + item + "</button>";
+          }
+        });
+        html += '<button type="button" class="page-btn" data-page="' + (page + 1) + '"' +
+          (page >= totalPages ? " disabled" : "") + ' aria-label="다음 페이지">&gt;</button>';
+        html += "</div>";
+        return html;
+      }
+
+      function renderPagedMyPageTable(tab, rows, cols) {
+        if (!rows.length) return '<p class="note">아직 기록이 없습니다.</p>';
+        const totalPages = Math.max(1, Math.ceil(rows.length / MYPAGE_PAGE_SIZE));
+        if (!state.mypagePages) state.mypagePages = { practice: 1, recite: 1, spot: 1 };
+        const rawPage = Number(state.mypagePages[tab] || 1);
+        const page = Math.min(totalPages, Math.max(1, rawPage));
+        state.mypagePages[tab] = page;
+        const start = (page - 1) * MYPAGE_PAGE_SIZE;
+        const pageRows = rows.slice(start, start + MYPAGE_PAGE_SIZE);
+        return renderMyPageTable(pageRows, cols) + renderMyPagePagination(tab, page, totalPages);
+      }
+
       function myPagePanelHtml(tab) {
         const practice = state.records.filter(function (r) { return r.type === "practice"; });
         const recite = state.records.filter(function (r) { return r.type === "game_recite"; });
@@ -5414,39 +5603,39 @@
             renderMyPageChart(recent, " WPM");
         }
         if (tab === "practice") {
-          const rows = practice.slice(0, 40).map(function (r) {
+          const rows = practice.map(function (r) {
             return [esc(r.title || "코드"), formatWhen(r.at), String(r.wpm || 0), (r.acc || 0) + "%", String(r.errors || 0)];
           });
           return "<h3 style='margin-bottom:12px;color:var(--caret)'>연습 기록</h3>" +
-            renderMyPageTable(rows, ["코드", "시각", "WPM", "정확도", "오타"]);
+            renderPagedMyPageTable("practice", rows, ["코드", "시각", "WPM", "정확도", "오타"]);
         }
         if (tab === "recite") {
-          const rows = recite.slice(0, 40).map(function (r) {
+          const rows = recite.map(function (r) {
             const tag = r.result === "out"
               ? '<span class="result-out">OUT</span>'
               : '<span class="result-clear">CLEAR</span>';
             return [esc(r.title || "코드"), formatWhen(r.at), tag, (r.durationSec || 0) + "초", String(r.errors || 0)];
           });
           return "<h3 style='margin-bottom:12px;color:var(--caret)'>랜덤 백지 테스트</h3>" +
-            renderMyPageTable(rows, ["코드", "시각", "결과", "시간", "틀린 줄"]);
+            renderPagedMyPageTable("recite", rows, ["코드", "시각", "결과", "시간", "틀린 줄"]);
         }
         if (tab === "spot") {
-          const rows = spot.slice(0, 40).map(function (r) {
+          const rows = spot.map(function (r) {
             const tag = r.result === "out"
               ? '<span class="result-out">OUT</span>'
               : '<span class="result-clear">CLEAR</span>';
             return [esc(r.title || "코드"), formatWhen(r.at), tag, (r.durationSec || 0) + "초", String(r.errors || 0)];
           });
           return "<h3 style='margin-bottom:12px;color:var(--caret)'>틀린 부분 찾기</h3>" +
-            renderMyPageTable(rows, ["코드", "시각", "결과", "시간", "오답"]);
+            renderPagedMyPageTable("spot", rows, ["코드", "시각", "결과", "시간", "오답"]);
         }
         if (tab === "keyHits") {
           return "<h3 style='margin-bottom:12px;color:var(--caret)'>글쇠별 타수</h3>" +
-            renderKeyStatGrid(function (ch) { return (state.keyStats[ch].hits || 0) + "타"; });
+            renderKeyStatGrid(function (ch) { return (state.keyStats[ch].hits || 0) + "타"; }, compareKeyHits);
         }
         if (tab === "keyAcc") {
           return "<h3 style='margin-bottom:12px;color:var(--caret)'>글쇠별 정확도</h3>" +
-            renderKeyStatGrid(function (ch) { return keyAccuracy(ch) + "%"; });
+            renderKeyStatGrid(function (ch) { return keyAccuracy(ch) + "%"; }, compareKeyAcc);
         }
         if (tab === "keySpeed") {
           return "<h3 style='margin-bottom:12px;color:var(--caret)'>글쇠별 속도</h3>" +
@@ -5464,14 +5653,26 @@
           return String(ta).localeCompare(String(tb));
         });
         if (!trendKeys.length) return '<p class="note">연습 기록이 쌓이면 코드별 날짜 추이가 표시됩니다.</p>';
-        return "<h3 style='margin-bottom:12px;color:var(--caret)'>코드별 추이</h3>" +
-          '<p class="note" style="margin-bottom:12px">날짜별 평균 WPM · 점에 올리면 값이 보입니다.</p>' +
-          trendKeys.map(function (key) {
-            const g = state.codeTrends[key];
-            const series = codeTrendSeries(g);
-            return '<div class="mypage-line-block"><b>' + esc(g.title || "코드") + "</b>" +
-              renderTrendLineChart(series, " WPM") + "</div>";
-          }).join("");
+        const selectedKey = trendKeys.indexOf(state.mypageTrendKey) !== -1
+          ? state.mypageTrendKey
+          : trendKeys[0];
+        state.mypageTrendKey = selectedKey;
+        const g = state.codeTrends[selectedKey];
+        const series = codeTrendSeries(g);
+        const optionsHtml = trendKeys.map(function (key) {
+          const item = state.codeTrends[key];
+          return '<option value="' + esc(key) + '"' + (key === selectedKey ? " selected" : "") + ">" +
+            esc((item && item.title) || "코드") + "</option>";
+        }).join("");
+        return '<div class="mypage-trend-head">' +
+          "<h3>코드별 추이</h3>" +
+          '<select id="mypageTrendSelect" class="mypage-trend-select" aria-label="코드별 추이 코드 선택">' +
+          optionsHtml +
+          "</select>" +
+          "</div>" +
+          '<div class="mypage-line-block">' +
+          renderTrendLineChart(series, " WPM") +
+          "</div>";
       }
 
       function renderMyPage() {
@@ -5499,7 +5700,8 @@
           '<div class="chip"><span>게임 CLEAR</span><b>' + clears + "</b></div>" +
           '<div class="chip"><span>전체 기록</span><b>' + state.records.length + "</b></div>" +
           "</div>" +
-          '<div class="mypage-panel" id="mypagePanel">' + myPagePanelHtml(state.mypageTab) + "</div>" +
+          '<div class="mypage-panel' + (state.mypageTab === "trend" ? " is-trend" : "") + '" id="mypagePanel">' +
+          myPagePanelHtml(state.mypageTab) + "</div>" +
           '<div class="mypage-tabs" id="mypageTabs">' +
           tabs.map(function (t) {
             return '<button type="button" data-tab="' + t.id + '" class="' +
@@ -5512,6 +5714,26 @@
             const btn = e.target.closest("button[data-tab]");
             if (!btn) return;
             state.mypageTab = btn.getAttribute("data-tab");
+            renderMyPage();
+          });
+        }
+        const pager = body.querySelector(".mypage-pagination");
+        if (pager) {
+          pager.addEventListener("click", function (e) {
+            const btn = e.target.closest("button[data-page]");
+            if (!btn || btn.disabled) return;
+            const tab = pager.getAttribute("data-page-tab");
+            const nextPage = Number(btn.getAttribute("data-page"));
+            if (!tab || !nextPage || nextPage < 1) return;
+            if (!state.mypagePages) state.mypagePages = { practice: 1, recite: 1, spot: 1 };
+            state.mypagePages[tab] = nextPage;
+            renderMyPage();
+          });
+        }
+        const trendSelect = document.getElementById("mypageTrendSelect");
+        if (trendSelect) {
+          trendSelect.addEventListener("change", function () {
+            state.mypageTrendKey = trendSelect.value;
             renderMyPage();
           });
         }

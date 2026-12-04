@@ -146,6 +146,7 @@ test("HTML has game launch, pick, range, countdown, give-up", () => {
   assert.match(html, /id="gameTimer"/);
   assert.match(html, /id="gameTitleHud"/);
   assert.match(html, /id="gameLeft"/);
+  assert.match(extractFunction(html, "beginGamePlay"), /if \(document\.body\.classList\.contains\("view-mypage"\)\) closeMyPage\(\)/);
   assert.match(html, /mypage-tabs/);
   assert.doesNotMatch(html, /id="mypageOverlay"/);
 });
@@ -677,4 +678,66 @@ test("visitor count page is read-only while the main page tracks visits", () => 
   assert.match(html, /href="\.\/visitors\.html"/);
   assert.match(visitorHtml, /page_id=minji401\.MEMO_TYPE&amp;query_only=true/);
   assert.match(visitorHtml, /href="\.\/index\.html"/);
+});
+
+test("mypage practice, recite, and spot tables paginate 5 rows per page with ellipsis controls", () => {
+  assert.match(html, /const MYPAGE_PAGE_SIZE\s*=\s*5/);
+  const panelFn = extractFunction(html, "myPagePanelHtml");
+  assert.match(panelFn, /renderPagedMyPageTable\("practice"/);
+  assert.match(panelFn, /renderPagedMyPageTable\("recite"/);
+  assert.match(panelFn, /renderPagedMyPageTable\("spot"/);
+  assert.match(extractFunction(html, "renderMyPagePagination"), /&lt;/);
+  assert.match(extractFunction(html, "renderMyPagePagination"), /&gt;/);
+  assert.match(extractFunction(html, "renderMyPage"), /mypage-pagination/);
+
+  const buildPaginationItems = new Function(
+    '"use strict";\n' + extractFunction(html, "buildPaginationItems") + "\nreturn buildPaginationItems;"
+  )();
+  assert.deepEqual(buildPaginationItems(1, 1), [1]);
+  assert.deepEqual(buildPaginationItems(1, 5), [1, 2, 3, 4, 5]);
+  assert.deepEqual(buildPaginationItems(1, 10), [1, 2, 3, "...", 10]);
+  assert.deepEqual(buildPaginationItems(5, 10), [1, "...", 4, 5, 6, "...", 10]);
+  assert.deepEqual(buildPaginationItems(10, 10), [1, "...", 8, 9, 10]);
+});
+
+test("mypage code trend shows one selected graph with top dropdown and fits viewport without scroll", () => {
+  const panelFn = extractFunction(html, "myPagePanelHtml");
+  assert.match(panelFn, /class="mypage-trend-head"/);
+  assert.match(panelFn, /id="mypageTrendSelect"/);
+  assert.doesNotMatch(panelFn, /날짜별 평균 WPM/);
+  assert.doesNotMatch(panelFn, /mypage-line-block"><b>/);
+  assert.match(extractFunction(html, "renderMyPage"), /mypageTrendSelect/);
+  assert.match(extractFunction(html, "renderMyPage"), /is-trend/);
+  assert.match(html, /#mypageBody\s*\{[\s\S]*flex:\s*1/);
+  assert.match(html, /\.mypage-panel\.is-trend\s*\{[\s\S]*display:\s*flex/);
+});
+
+test("mypage keyHits sorts by hits desc then asc and keyAcc sorts by accuracy desc then asc", () => {
+  const panelFn = extractFunction(html, "myPagePanelHtml");
+  assert.match(panelFn, /tab === "keyHits"[\s\S]*compareKeyHits/);
+  assert.match(panelFn, /tab === "keyAcc"[\s\S]*compareKeyAcc/);
+  assert.doesNotMatch(panelFn.split('tab === "keySpeed"')[1].split('tab === "finger"')[0], /compareKey/);
+
+  const state = {
+    keyStats: {
+      a: { hits: 10, correct: 10, wrong: 0 },
+      b: { hits: 25, correct: 20, wrong: 5 },
+      c: { hits: 25, correct: 25, wrong: 0 },
+      d: { hits: 10, correct: 8, wrong: 2 }
+    }
+  };
+  const helpers = new Function(
+    "state",
+    '"use strict";\n' +
+      extractFunction(html, "isTrackableKey") + "\n" +
+      extractFunction(html, "keyStatEntries") + "\n" +
+      extractFunction(html, "keyAccuracy") + "\n" +
+      extractFunction(html, "compareKeyHits") + "\n" +
+      extractFunction(html, "compareKeyAcc") + "\n" +
+      "return { keyStatEntries, compareKeyHits, compareKeyAcc };"
+  )(state);
+
+  assert.deepEqual(helpers.keyStatEntries().sort(helpers.compareKeyHits), ["b", "c", "a", "d"]);
+  assert.deepEqual(helpers.keyStatEntries().sort(helpers.compareKeyAcc), ["a", "c", "b", "d"]);
+  assert.deepEqual(helpers.keyStatEntries(), ["a", "b", "c", "d"]);
 });
