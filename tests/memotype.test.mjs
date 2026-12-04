@@ -670,3 +670,11 @@ test("practice complete saves a record; give-up path does not", () => {
   assert.match(extractFunction(html, "submitReciteGame"), /type: "game_recite"/);
   assert.equal(extractFunction(html, "giveUpGame").includes("saveRecord"), false);
 });
+
+test("visitor count page is read-only while the main page tracks visits", () => {
+  const visitorHtml = fs.readFileSync(path.join(root, "visitors.html"), "utf8");
+  assert.match(html, /visitor-badge\.laobi\.icu\/badge\?page_id=minji401\.MEMO_TYPE"/);
+  assert.match(html, /href="\.\/visitors\.html"/);
+  assert.match(visitorHtml, /page_id=minji401\.MEMO_TYPE&amp;query_only=true/);
+  assert.match(visitorHtml, /href="\.\/index\.html"/);
+});
