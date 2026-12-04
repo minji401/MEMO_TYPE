@@ -1177,6 +1177,19 @@
       flex-direction: column;
       overflow: hidden;
     }
+    .mypage-panel.is-paged {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .mypage-panel.is-paged h3 {
+      flex: 0 0 auto;
+    }
+    .mypage-table-wrap {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: auto;
+    }
     .mypage-trend-head {
       display: flex;
       align-items: center;
@@ -1449,8 +1462,9 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      margin-top: 14px;
+      margin-top: 12px;
       flex-wrap: wrap;
+      flex: 0 0 auto;
     }
     .mypage-pagination .page-btn {
       min-width: 30px;
@@ -4304,8 +4318,15 @@
         const map = {};
         const rev = {};
         const issues = [];
-        let i = 0;
-        let j = 0;
+        const directions = new Array(exp.length + 1);
+        const columns = got.length + 1;
+        let previous = new Uint32Array(columns);
+        directions[0] = new Uint8Array(columns);
+
+        for (let j = 1; j < columns; j += 1) {
+          previous[j] = j;
+          directions[0][j] = 3;
+        }
 
         function addIssue(line, message) {
           issues.push({ line: Math.max(1, line || 1), message: message });
@@ -4315,9 +4336,73 @@
           return kw.has(name);
         }
 
-        while (i < exp.length && j < got.length) {
-          const te = exp[i];
-          const tg = got[j];
+        function tokenCost(expected, typed) {
+          if (expected.type === "id" && typed.type === "id") {
+            if (expected.value === typed.value) return 0;
+            return isFixedId(expected.value) || isFixedId(typed.value) ? 1 : 0;
+          }
+          return expected.type === typed.type && expected.value === typed.value ? 0 : 1;
+        }
+
+        for (let i = 1; i <= exp.length; i += 1) {
+          const current = new Uint32Array(columns);
+          const rowDirections = new Uint8Array(columns);
+          current[0] = i;
+          rowDirections[0] = 2;
+          for (let j = 1; j < columns; j += 1) {
+            let best = previous[j - 1] + tokenCost(exp[i - 1], got[j - 1]);
+            let direction = 1;
+            const missing = previous[j] + 1;
+            if (missing < best) {
+              best = missing;
+              direction = 2;
+            }
+            const extra = current[j - 1] + 1;
+            if (extra < best) {
+              best = extra;
+              direction = 3;
+            }
+            current[j] = best;
+            rowDirections[j] = direction;
+          }
+          directions[i] = rowDirections;
+          previous = current;
+        }
+
+        const aligned = [];
+        let i = exp.length;
+        let j = got.length;
+        while (i > 0 || j > 0) {
+          const direction = directions[i][j];
+          if (i > 0 && j > 0 && direction === 1) {
+            aligned.push({ type: "pair", expected: exp[i - 1], typed: got[j - 1] });
+            i -= 1;
+            j -= 1;
+          } else if (i > 0 && (j === 0 || direction === 2)) {
+            aligned.push({ type: "missing", expected: exp[i - 1], typedBefore: j });
+            i -= 1;
+          } else {
+            aligned.push({ type: "extra", typed: got[j - 1] });
+            j -= 1;
+          }
+        }
+        aligned.reverse();
+
+        aligned.forEach(function (item) {
+          if (item.type === "extra") {
+            addIssue(item.typed.line, "추가된 토큰 '" + item.typed.value + "'");
+            return;
+          }
+          if (item.type === "missing") {
+            const line = item.typedBefore > 0
+              ? got[item.typedBefore - 1].line
+              : (got.length ? got[0].line : item.expected.line);
+            addIssue(line, "빠진 토큰 '" + item.expected.value + "'");
+            return;
+          }
+
+          const te = item.expected;
+          const tg = item.typed;
           if (te.type === "id" && tg.type === "id") {
             if (isFixedId(te.value) || isFixedId(tg.value)) {
               if (te.value !== tg.value) {
@@ -4333,28 +4418,10 @@
               map[tg.value] = te.value;
               rev[te.value] = tg.value;
             }
-            i += 1;
-            j += 1;
-            continue;
+          } else if (te.type !== tg.type || te.value !== tg.value) {
+            addIssue(tg.line, "'" + tg.value + "' 대신 '" + te.value + "' 가 필요합니다");
           }
-          if (te.type === tg.type && te.value === tg.value) {
-            i += 1;
-            j += 1;
-            continue;
-          }
-          addIssue(tg.line, "'" + tg.value + "' 대신 '" + te.value + "' 가 필요합니다");
-          i += 1;
-          j += 1;
-        }
-        while (j < got.length) {
-          addIssue(got[j].line, "추가된 토큰 '" + got[j].value + "'");
-          j += 1;
-        }
-        while (i < exp.length) {
-          const lastLine = got.length ? got[got.length - 1].line : 1;
-          addIssue(lastLine, "빠진 토큰 '" + exp[i].value + "'");
-          i += 1;
-        }
+        });
 
         const byLine = {};
         issues.forEach(function (issue) {
@@ -4369,6 +4436,22 @@
           byLine: byLine,
           issues: issues
         };
+      }
+
+      function keepReciteCaretVisible(editor) {
+        const style = window.getComputedStyle(editor);
+        const lineHeight = parseFloat(style.lineHeight) || 24;
+        const paddingTop = parseFloat(style.paddingTop) || 0;
+        const paddingBottom = parseFloat(style.paddingBottom) || 0;
+        const line = editor.value.slice(0, editor.selectionStart).split("\n").length - 1;
+        const caretTop = paddingTop + line * lineHeight;
+        const caretBottom = caretTop + lineHeight;
+        const viewportBottom = editor.scrollTop + editor.clientHeight - paddingBottom;
+        if (caretBottom > viewportBottom) {
+          editor.scrollTop = caretBottom - editor.clientHeight + paddingBottom;
+        } else if (caretTop < editor.scrollTop) {
+          editor.scrollTop = caretTop;
+        }
       }
 
       function buildReciteFeedbackHtml(typedSrc, grade) {
@@ -4400,8 +4483,12 @@
 
       function reciteShouldIncreaseIndent(line, lang) {
         const trimmed = String(line || "").replace(/\s+$/, "");
-        if (lang === "python") return /:$/.test(trimmed);
-        return /\{$/.test(trimmed);
+        if (lang === "python") {
+          return /^(?:(?:async)\s+)?(?:if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b.*:\s*$/.test(trimmed);
+        }
+        return /\{$/.test(trimmed) ||
+          /\b(?:if|for|while|switch)\s*\(.*\)\s*$/.test(trimmed) ||
+          /\b(?:else|do)\s*$/.test(trimmed);
       }
 
       function reciteOutdent(indent, lang) {
@@ -4419,6 +4506,7 @@
         editor.value = value.slice(0, start) + text + value.slice(end);
         const pos = start + text.length;
         editor.selectionStart = editor.selectionEnd = pos;
+        keepReciteCaretVisible(editor);
         if (state.play && state.play.kind === "recite") {
           state.play.typedText = editor.value;
           if (!state.play.startedAt) state.play.startedAt = Date.now();
@@ -4454,6 +4542,7 @@
             editor.value = value.slice(0, lineStart) + indent + "}" + value.slice(end);
             const pos = lineStart + indent.length + 1;
             editor.selectionStart = editor.selectionEnd = pos;
+            keepReciteCaretVisible(editor);
             if (state.play && state.play.kind === "recite") {
               state.play.typedText = editor.value;
               if (!state.play.startedAt) state.play.startedAt = Date.now();
@@ -4480,6 +4569,7 @@
             editor.value = value.slice(0, start) + insert + value.slice(end);
             const pos = start + 1 + nextIndent.length;
             editor.selectionStart = editor.selectionEnd = pos;
+            keepReciteCaretVisible(editor);
             if (state.play && state.play.kind === "recite") {
               state.play.typedText = editor.value;
               if (!state.play.startedAt) state.play.startedAt = Date.now();
@@ -4509,6 +4599,7 @@
             state.play.typedText = editor.value;
             if (!state.play.startedAt) state.play.startedAt = Date.now();
             updateGameHud();
+            keepReciteCaretVisible(editor);
           });
           setTimeout(function () {
             if (!state.inputLocked) editor.focus();
@@ -5488,7 +5579,7 @@
         });
       }
 
-      const MYPAGE_PAGE_SIZE = 5;
+      const MYPAGE_PAGE_SIZE = 6;
 
       function compareKeyHits(a, b) {
         const diff = (state.keyStats[b].hits || 0) - (state.keyStats[a].hits || 0);
@@ -5588,7 +5679,8 @@
         state.mypagePages[tab] = page;
         const start = (page - 1) * MYPAGE_PAGE_SIZE;
         const pageRows = rows.slice(start, start + MYPAGE_PAGE_SIZE);
-        return renderMyPageTable(pageRows, cols) + renderMyPagePagination(tab, page, totalPages);
+        return '<div class="mypage-table-wrap">' + renderMyPageTable(pageRows, cols) + "</div>" +
+          renderMyPagePagination(tab, page, totalPages);
       }
 
       function myPagePanelHtml(tab) {
@@ -5693,6 +5785,10 @@
           { id: "keySpeed", label: "글쇠별속도" },
           { id: "finger", label: "손가락빠르기" }
         ];
+        const isPagedTab = state.mypageTab === "practice" || state.mypageTab === "recite" || state.mypageTab === "spot";
+        const panelClass = "mypage-panel" +
+          (state.mypageTab === "trend" ? " is-trend" : "") +
+          (isPagedTab ? " is-paged" : "");
         body.innerHTML =
           '<div class="mypage-summary">' +
           '<div class="chip"><span>평균 WPM</span><b>' + avgOf(practice, "wpm") + "</b></div>" +
@@ -5700,7 +5796,7 @@
           '<div class="chip"><span>게임 CLEAR</span><b>' + clears + "</b></div>" +
           '<div class="chip"><span>전체 기록</span><b>' + state.records.length + "</b></div>" +
           "</div>" +
-          '<div class="mypage-panel' + (state.mypageTab === "trend" ? " is-trend" : "") + '" id="mypagePanel">' +
+          '<div class="' + panelClass + '" id="mypagePanel">' +
           myPagePanelHtml(state.mypageTab) + "</div>" +
           '<div class="mypage-tabs" id="mypageTabs">' +
           tabs.map(function (t) {

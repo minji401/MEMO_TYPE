@@ -274,9 +274,46 @@ test("recite game uses free editor submit and large result modal", () => {
   assert.match(extractFunction(html, "handleReciteEditorKeydown"), /Enter/);
   assert.match(extractFunction(html, "handleReciteEditorKeydown"), /insertReciteText/);
   assert.match(extractFunction(html, "handleReciteEditorKeydown"), /reciteOutdent|reciteShouldIncreaseIndent/);
+  assert.match(extractFunction(html, "insertReciteText"), /keepReciteCaretVisible\(editor\)/);
   assert.match(extractFunction(html, "renderReciteEditor"), /paddingBottom/);
+  assert.match(extractFunction(html, "renderReciteEditor"), /keepReciteCaretVisible\(editor\)/);
   assert.match(extractFunction(html, "holdPracticeFocus"), /recite/);
   assert.doesNotMatch(extractFunction(html, "handleBlindLineKey"), /penaltyMs/);
+});
+
+test("recite editor scrolls to the caret as it moves down", () => {
+  const keepCaretVisible = new Function(
+    "window",
+    '"use strict";\n' + extractFunction(html, "keepReciteCaretVisible") + "\nreturn keepReciteCaretVisible;"
+  )({
+    getComputedStyle: () => ({ lineHeight: "20px", paddingTop: "10px", paddingBottom: "10px" })
+  });
+  const editor = {
+    value: "a\nb\nc\nd\ne",
+    selectionStart: 9,
+    scrollTop: 0,
+    clientHeight: 80
+  };
+
+  keepCaretVisible(editor);
+  assert.equal(editor.scrollTop, 40);
+});
+
+test("recite indentation follows block headers across supported languages", () => {
+  const shouldIncreaseIndent = new Function(
+    '"use strict";\n' + extractFunction(html, "reciteShouldIncreaseIndent") + "\nreturn reciteShouldIncreaseIndent;"
+  )();
+  [
+    ["if (item != NULL)", "c", true],
+    ["while (node->next != nullptr)", "cpp", true],
+    ["if (item != null)", "java", true],
+    ["if (item != root.data):", "python", true],
+    ["for item in items:", "python", true],
+    ["int value = 2;", "c", false],
+    ['value = {"item": 2}', "python", false]
+  ].forEach(([line, lang, expected]) => {
+    assert.equal(shouldIncreaseIndent(line, lang), expected, line + " (" + lang + ")");
+  });
 });
 
 test("flexible grader allows renamed idents and brace layout differences", () => {
@@ -309,6 +346,43 @@ test("flexible grader allows renamed idents and brace layout differences", () =>
   const braceOk = logic.compareCodesFlexible(withBrace, noBrace, "c");
   assert.equal(braceOk.ok, true);
   assert.equal(braceOk.wrongCount, 0);
+});
+
+test("recite grading preserves arrow and not-equal operators", () => {
+  const expected = [
+    "if (item != root->data) {",
+    "    return root->left;",
+    "}"
+  ].join("\n");
+  const typed = [
+    "if (value != node->data) {",
+    "    return node->left;",
+    "}"
+  ].join("\n");
+
+  const result = logic.compareCodesFlexible(expected, typed, "c");
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.wrongLines, []);
+});
+
+test("flexible grader does not cascade after a missing token", () => {
+  const expected = [
+    "int main() {",
+    "    int value = 1;",
+    "    return value;",
+    "}"
+  ].join("\n");
+  const typed = [
+    "int main() {",
+    "    int value = 1",
+    "    return value;",
+    "}"
+  ].join("\n");
+
+  const result = logic.compareCodesFlexible(expected, typed, "c");
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.wrongLines, [2]);
+  assert.match(result.byLine[2].join(" "), /빠진 토큰 ';'/);
 });
 
 test("give up exits without saveRecord", () => {
@@ -680,15 +754,19 @@ test("visitor count page is read-only while the main page tracks visits", () => 
   assert.match(visitorHtml, /href="\.\/index\.html"/);
 });
 
-test("mypage practice, recite, and spot tables paginate 5 rows per page with ellipsis controls", () => {
-  assert.match(html, /const MYPAGE_PAGE_SIZE\s*=\s*5/);
+test("mypage practice, recite, and spot tables paginate 6 rows per page with fixed bottom controls", () => {
+  assert.match(html, /const MYPAGE_PAGE_SIZE\s*=\s*6/);
   const panelFn = extractFunction(html, "myPagePanelHtml");
   assert.match(panelFn, /renderPagedMyPageTable\("practice"/);
   assert.match(panelFn, /renderPagedMyPageTable\("recite"/);
   assert.match(panelFn, /renderPagedMyPageTable\("spot"/);
+  assert.match(extractFunction(html, "renderPagedMyPageTable"), /mypage-table-wrap/);
   assert.match(extractFunction(html, "renderMyPagePagination"), /&lt;/);
   assert.match(extractFunction(html, "renderMyPagePagination"), /&gt;/);
   assert.match(extractFunction(html, "renderMyPage"), /mypage-pagination/);
+  assert.match(extractFunction(html, "renderMyPage"), /is-paged/);
+  assert.match(html, /\.mypage-panel\.is-paged\s*\{[\s\S]*display:\s*flex/);
+  assert.match(html, /\.mypage-table-wrap\s*\{[\s\S]*flex:\s*1\s+1\s+0/);
 
   const buildPaginationItems = new Function(
     '"use strict";\n' + extractFunction(html, "buildPaginationItems") + "\nreturn buildPaginationItems;"
