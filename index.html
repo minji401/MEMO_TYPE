@@ -4341,8 +4341,129 @@
       function compareCodesFlexible(expectedSrc, typedSrc, lang) {
         const kw = gradeKeywordSet(lang);
         const expLines = String(expectedSrc || "").replace(/\r\n/g, "\n").split("\n");
-        const exp = stripOptionalControlBraces(tokenizeForGrade(expectedSrc));
-        const got = stripOptionalControlBraces(tokenizeForGrade(typedSrc));
+
+        function normalizeCommaDecls(tokens) {
+          if (lang === "python") return tokens;
+          const declQuals = new Set([
+            "const", "static", "volatile", "extern", "register", "inline",
+            "signed", "unsigned", "short", "long", "struct", "union", "enum",
+            "final", "private", "public", "protected"
+          ]);
+          const declNonTypes = new Set([
+            "return", "if", "else", "for", "while", "do", "switch", "case",
+            "default", "break", "continue", "goto", "sizeof", "typedef",
+            "delete", "throw", "new", "try", "catch", "package", "import",
+            "using", "namespace"
+          ]);
+          const openB = String.fromCharCode(123);
+          const closeB = String.fromCharCode(125);
+
+          function isValidDeclarator(slice) {
+            let p = 0;
+            while (p < slice.length && slice[p].type === "op" && (slice[p].value === "*" || slice[p].value === "&")) {
+              p += 1;
+            }
+            if (p >= slice.length || slice[p].type !== "id" || kw.has(slice[p].value)) return false;
+            const after = p + 1 < slice.length ? slice[p + 1] : null;
+            if (!after) return true;
+            return after.type === "op" && (after.value === "=" || after.value === "[");
+          }
+
+          const out = [];
+          let i = 0;
+          let pDepth = 0;
+          let atStmtStart = true;
+          while (i < tokens.length) {
+            const tok = tokens[i];
+            if (atStmtStart && pDepth === 0 && tok.type === "id" && !declNonTypes.has(tok.value)) {
+              let semi = -1;
+              let pd = 0;
+              let bd = 0;
+              let sd = 0;
+              const commas = [];
+              for (let k = i; k < tokens.length; k += 1) {
+                const t = tokens[k];
+                if (t.type === "op") {
+                  if (t.value === "(") pd += 1;
+                  else if (t.value === ")") { if (pd === 0) break; pd -= 1; }
+                  else if (t.value === openB) bd += 1;
+                  else if (t.value === closeB) { if (bd === 0) break; bd -= 1; }
+                  else if (t.value === "[") sd += 1;
+                  else if (t.value === "]") { if (sd === 0) break; sd -= 1; }
+                  else if (pd === 0 && bd === 0 && sd === 0) {
+                    if (t.value === ",") commas.push(k);
+                    else if (t.value === ";") { semi = k; break; }
+                  }
+                } else if (t.type === "pp") {
+                  break;
+                }
+              }
+              if (semi !== -1 && commas.length > 0) {
+                let tEnd = i;
+                while (tEnd < semi && tokens[tEnd].type === "id" && declQuals.has(tokens[tEnd].value)) {
+                  tEnd += 1;
+                }
+                const nextAfter = tEnd + 1 < semi ? tokens[tEnd + 1] : null;
+                const canStartDecl = function (t) {
+                  return !!t && (t.type === "id" || (t.type === "op" && (t.value === "*" || t.value === "&" || t.value === "[")));
+                };
+                if (tEnd < semi && tokens[tEnd].type === "id" &&
+                    (tEnd === i || canStartDecl(nextAfter))) {
+                  tEnd += 1;
+                  while (tEnd + 1 < semi && tokens[tEnd].type === "op" && tokens[tEnd].value === "::" && tokens[tEnd + 1].type === "id") {
+                    tEnd += 2;
+                  }
+                  while (tEnd + 1 < semi && tokens[tEnd].type === "op" && tokens[tEnd].value === "[" &&
+                      tokens[tEnd + 1].type === "op" && tokens[tEnd + 1].value === "]") {
+                    tEnd += 2;
+                  }
+                }
+                const typeTokens = tokens.slice(i, tEnd);
+                if (typeTokens.length > 0 && tEnd < commas[0]) {
+                  const bounds = [tEnd].concat(commas.map(function (c) { return c + 1; }));
+                  const ends = commas.concat([semi]);
+                  let allValid = true;
+                  const decls = [];
+                  for (let d = 0; d < bounds.length; d += 1) {
+                    const slice = tokens.slice(bounds[d], ends[d]);
+                    if (!isValidDeclarator(slice)) {
+                      allValid = false;
+                      break;
+                    }
+                    decls.push(slice);
+                  }
+                  if (allValid && decls.length > 1) {
+                    decls.forEach(function (decl) {
+                      const line = decl[0].line;
+                      typeTokens.forEach(function (tt) {
+                        out.push({ type: tt.type, value: tt.value, line: line });
+                      });
+                      decl.forEach(function (dt) { out.push(dt); });
+                      out.push({ type: "op", value: ";", line: decl[decl.length - 1].line });
+                    });
+                    i = semi + 1;
+                    atStmtStart = true;
+                    continue;
+                  }
+                }
+              }
+            }
+            out.push(tok);
+            if (tok.type === "op") {
+              if (tok.value === "(") pDepth += 1;
+              else if (tok.value === ")") pDepth = Math.max(0, pDepth - 1);
+            }
+            atStmtStart = (pDepth === 0) && (
+              tok.type === "pp" ||
+              (tok.type === "op" && (tok.value === ";" || tok.value === openB || tok.value === closeB))
+            );
+            i += 1;
+          }
+          return out;
+        }
+
+        const exp = normalizeCommaDecls(stripOptionalControlBraces(tokenizeForGrade(expectedSrc)));
+        const got = normalizeCommaDecls(stripOptionalControlBraces(tokenizeForGrade(typedSrc)));
         const map = {};
         const rev = {};
         const issues = [];
@@ -6568,17 +6689,7 @@
             }
           }
           if (el.kbCatcher) {
-            const rebuilt = [];
-            let i = skipIndent(0);
-            while (i < state.index) {
-              if (state.flags[i] === 0 && wasAutoIndent(i)) {
-                i += 1;
-                continue;
-              }
-              rebuilt.push(state.source[i]);
-              i += 1;
-            }
-            state.typedBuffer = rebuilt.join("");
+            state.typedBuffer = rebuildTypedBuffer(state.index);
             el.kbCatcher.value = state.typedBuffer;
           }
           if (state.index >= state.source.length) {
@@ -6648,6 +6759,15 @@
         let j = i;
         while (j > 0 && s[j - 1] === " ") j -= 1;
         return j === 0 || s[j - 1] === "\n";
+      }
+
+      function rebuildTypedBuffer(index) {
+        const rebuilt = [];
+        for (let i = 0; i < index; i += 1) {
+          if (wasAutoIndent(i)) continue;
+          rebuilt.push(state.source[i]);
+        }
+        return rebuilt.join("");
       }
 
       function handleBlankOnlyKey(e) {
@@ -7505,7 +7625,59 @@
       renderSnippetSelects();
       resetPractice(false);
     })();
+
+    function shouldCountVisitorView(protocol, hostname) {
+      const host = String(hostname || "").toLowerCase();
+      const localHost = host === "localhost" || host.endsWith(".localhost") ||
+        host === "127.0.0.1" || host === "::1" || host === "[::1]";
+      return (protocol === "http:" || protocol === "https:") && !localHost;
+    }
+
+    function visitorTodayKey(now) {
+      const d = now instanceof Date ? now : new Date();
+      return d.getFullYear() + "-" +
+        String(d.getMonth() + 1).padStart(2, "0") + "-" +
+        String(d.getDate()).padStart(2, "0");
+    }
+
+    function collectVisitorBadgeIds(protocol, hostname, localStore, sessionStore, now) {
+      if (!shouldCountVisitorView(protocol, hostname)) return [];
+      const ids = [];
+      const today = visitorTodayKey(now);
+      const dailyKey = "memotype_visit_daily_v1";
+      const sessionKey = "memotype_visit_session_v1";
+      try {
+        if (!localStore || localStore.getItem(dailyKey) !== today) {
+          if (localStore) localStore.setItem(dailyKey, today);
+          ids.push("minji401.MEMO_TYPE.daily_v1");
+        }
+      } catch (e) {
+        ids.push("minji401.MEMO_TYPE.daily_v1");
+      }
+      try {
+        if (!sessionStore || !sessionStore.getItem(sessionKey)) {
+          if (sessionStore) sessionStore.setItem(sessionKey, "1");
+          ids.push("minji401.MEMO_TYPE.session_v1");
+        }
+      } catch (e) {
+        ids.push("minji401.MEMO_TYPE.session_v1");
+      }
+      return ids;
+    }
+
+    collectVisitorBadgeIds(
+      window.location.protocol,
+      window.location.hostname,
+      window.localStorage,
+      window.sessionStorage,
+      new Date()
+    ).forEach(function (pageId) {
+      const counter = document.createElement("img");
+      counter.src = "https://visitor-badge.laobi.icu/badge?page_id=" + pageId;
+      counter.alt = "";
+      counter.style.display = "none";
+      document.body.appendChild(counter);
+    });
   </script>
-  <img src="https://visitor-badge.laobi.icu/badge?page_id=minji401.MEMO_TYPE" alt="" style="display: none;" />
 </body>
 </html>

@@ -26,7 +26,30 @@
     }
     h1 { margin: 0 0 12px; font-size: 24px; }
     p { margin: 0 0 24px; color: #a4a4a0; line-height: 1.6; }
-    img { display: block; margin: 0 auto 24px; }
+    .cards {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: #323437;
+      border: 1px solid #4b4d50;
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 4px;
+      font-size: 15px;
+      color: #e2b714;
+      font-weight: 600;
+    }
+    .card p {
+      margin: 0 0 12px;
+      font-size: 12px;
+      color: #a4a4a0;
+    }
+    img { display: block; margin: 0 auto; }
     a { color: #e2b714; }
   </style>
 </head>
@@ -34,7 +57,18 @@
   <main>
     <h1>방문자 수</h1>
     <p>이 페이지를 열어도 방문자 수는 증가하지 않습니다.</p>
-    <img src="https://visitor-badge.laobi.icu/badge?page_id=minji401.MEMO_TYPE&amp;query_only=true" alt="MEMO TYPE 방문자 수" />
+    <div class="cards">
+      <section class="card">
+        <h2>하루 1회 방문</h2>
+        <p>같은 브라우저에서는 하루에 한 번만 집계됩니다.</p>
+        <img src="https://visitor-badge.laobi.icu/badge?page_id=minji401.MEMO_TYPE.daily_v1&amp;query_only=true&amp;left_text=Daily" alt="MEMO TYPE 하루 1회 방문자 수" />
+      </section>
+      <section class="card">
+        <h2>세션별 방문</h2>
+        <p>새로고침은 제외하고 탭/세션당 한 번만 집계됩니다.</p>
+        <img src="https://visitor-badge.laobi.icu/badge?page_id=minji401.MEMO_TYPE.session_v1&amp;query_only=true&amp;left_text=Session" alt="MEMO TYPE 세션별 방문자 수" />
+      </section>
+    </div>
     <a href="./index.html">타자 연습으로 돌아가기</a>
   </main>
 </body>

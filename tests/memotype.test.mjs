@@ -93,6 +93,19 @@ function loadReplay(source) {
   return { state, replay };
 }
 
+function loadTypedBufferBuilder(source) {
+  const state = { source };
+  const rebuild = new Function(
+    "state",
+    '"use strict";\n' +
+      extractFunction(html, "wasAutoIndent") +
+      "\n" +
+      extractFunction(html, "rebuildTypedBuffer") +
+      "\nreturn rebuildTypedBuffer;"
+  )(state);
+  return rebuild;
+}
+
 const logic = loadLogic();
 
 test("spot logic helpers compile under strict mode", () => {
@@ -115,6 +128,19 @@ test("typing replay keeps indent flags local and clears deleted errors", () => {
   assert.equal(corrected.flags.includes(2), false);
   assert.deepEqual(corrected.flags.slice(0, 2), [1, 1]);
   assert.deepEqual(corrected.flags.slice(6, 10), [1, 1, 1, 1]);
+});
+
+test("tab skips rebuild typed input without auto-indentation", () => {
+  const source = "if (flag) {\n    return value;\n    done();";
+  const rebuild = loadTypedBufferBuilder(source);
+  const resumeIndex = source.indexOf("done");
+  const typed = rebuild(resumeIndex);
+  const { replay } = loadReplay(source);
+  const resumed = replay(typed + "done");
+
+  assert.equal(typed, "if (flag) {\nreturn value;\n");
+  assert.equal(resumed.flags.includes(2), false);
+  assert.equal(resumed.index, resumeIndex + "done".length);
 });
 
 test("HTML has game launch, pick, range, countdown, give-up", () => {
@@ -461,6 +487,44 @@ test("flexible grader summarizes inline replacements concisely as A -> B", () =>
   assert.equal(r2.ok, false);
   assert.deepEqual(r2.wrongLines, [2]);
   assert.deepEqual(r2.byLine[2], ["item -> Create(item)"]);
+});
+
+test("flexible grader treats comma-separated and separate variable declarations as equivalent", () => {
+  const combined = [
+    "void init() {",
+    "    int front = 0, rear = 0;",
+    "    TreeNode *left = NULL, *right = NULL;",
+    "}"
+  ].join("\n");
+  const separated = [
+    "void init() {",
+    "    int front = 0;",
+    "    int rear = 0;",
+    "    TreeNode* left = NULL;",
+    "    TreeNode* right = NULL;",
+    "}"
+  ].join("\n");
+
+  const r1 = logic.compareCodesFlexible(combined, separated, "c");
+  assert.equal(r1.ok, true);
+  assert.equal(r1.wrongCount, 0);
+
+  const r2 = logic.compareCodesFlexible(separated, combined, "c");
+  assert.equal(r2.ok, true);
+  assert.equal(r2.wrongCount, 0);
+
+  const wrongVal = [
+    "void init() {",
+    "    int front = 0;",
+    "    int rear = 1;",
+    "    TreeNode* left = NULL;",
+    "    TreeNode* right = NULL;",
+    "}"
+  ].join("\n");
+  const r3 = logic.compareCodesFlexible(combined, wrongVal, "c");
+  assert.equal(r3.ok, false);
+  assert.deepEqual(r3.wrongLines, [3]);
+  assert.deepEqual(r3.byLine[3], ["1 -> 0"]);
 });
 
 test("flexible grader reports omitted functions as a red missing block instead of token soup", () => {
@@ -881,12 +945,66 @@ test("practice complete saves a record; give-up path does not", () => {
   assert.equal(extractFunction(html, "giveUpGame").includes("saveRecord"), false);
 });
 
-test("visitor count page is read-only while the main page tracks visits", () => {
+test("visitor count page is read-only while the main page tracks daily and session visits", () => {
   const visitorHtml = fs.readFileSync(path.join(root, "visitors.html"), "utf8");
-  assert.match(html, /visitor-badge\.laobi\.icu\/badge\?page_id=minji401\.MEMO_TYPE"/);
+  assert.match(html, /minji401\.MEMO_TYPE\.daily_v1/);
+  assert.match(html, /minji401\.MEMO_TYPE\.session_v1/);
+  assert.doesNotMatch(html, /<img src="https:\/\/visitor-badge\.laobi\.icu\/badge/);
   assert.match(html, /href="\.\/visitors\.html"/);
-  assert.match(visitorHtml, /page_id=minji401\.MEMO_TYPE&amp;query_only=true/);
+  assert.match(visitorHtml, /page_id=minji401\.MEMO_TYPE\.daily_v1&amp;query_only=true/);
+  assert.match(visitorHtml, /page_id=minji401\.MEMO_TYPE\.session_v1&amp;query_only=true/);
+  assert.doesNotMatch(visitorHtml, /page_id=minji401\.MEMO_TYPE&amp;/);
   assert.match(visitorHtml, /href="\.\/index\.html"/);
+
+  const helpers = new Function(
+    '"use strict";\n' +
+      extractFunction(html, "shouldCountVisitorView") + "\n" +
+      extractFunction(html, "visitorTodayKey") + "\n" +
+      extractFunction(html, "collectVisitorBadgeIds") + "\n" +
+      "return { shouldCountVisitorView, collectVisitorBadgeIds };"
+  )();
+  assert.equal(helpers.shouldCountVisitorView("file:", ""), false);
+  assert.equal(helpers.shouldCountVisitorView("http:", "localhost"), false);
+  assert.equal(helpers.shouldCountVisitorView("http:", "127.0.0.1"), false);
+  assert.equal(helpers.shouldCountVisitorView("https:", "minji401.github.io"), true);
+
+  function memStore() {
+    const data = {};
+    return {
+      getItem: (k) => (k in data ? data[k] : null),
+      setItem: (k, v) => { data[k] = String(v); }
+    };
+  }
+  const local = memStore();
+  const session1 = memStore();
+  const day1 = new Date(2026, 11, 5, 9, 0, 0);
+  const day2 = new Date(2026, 11, 6, 9, 0, 0);
+
+  assert.deepEqual(
+    helpers.collectVisitorBadgeIds("http:", "localhost", local, session1, day1),
+    []
+  );
+  assert.deepEqual(
+    helpers.collectVisitorBadgeIds("https:", "minji401.github.io", local, session1, day1),
+    ["minji401.MEMO_TYPE.daily_v1", "minji401.MEMO_TYPE.session_v1"]
+  );
+  // Same tab reload on day1: neither increments
+  assert.deepEqual(
+    helpers.collectVisitorBadgeIds("https:", "minji401.github.io", local, session1, day1),
+    []
+  );
+  // New tab/session on day1: only session increments
+  const session2 = memStore();
+  assert.deepEqual(
+    helpers.collectVisitorBadgeIds("https:", "minji401.github.io", local, session2, day1),
+    ["minji401.MEMO_TYPE.session_v1"]
+  );
+  // New tab/session on day2: both increment again
+  const session3 = memStore();
+  assert.deepEqual(
+    helpers.collectVisitorBadgeIds("https:", "minji401.github.io", local, session3, day2),
+    ["minji401.MEMO_TYPE.daily_v1", "minji401.MEMO_TYPE.session_v1"]
+  );
 });
 
 test("mypage practice, recite, and spot tables paginate 6 rows per page with fixed bottom controls", () => {
