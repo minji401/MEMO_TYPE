@@ -1043,18 +1043,20 @@ test("mypage code trend shows one selected graph with top dropdown and fits view
   assert.match(html, /\.mypage-panel\.is-trend\s*\{[\s\S]*display:\s*flex/);
 });
 
-test("mypage keyHits sorts by hits desc then asc and keyAcc sorts by accuracy desc then asc", () => {
+test("mypage keyHits, keyAcc, and keySpeed sort descending with compact hit labels and hover detail", () => {
   const panelFn = extractFunction(html, "myPagePanelHtml");
-  assert.match(panelFn, /tab === "keyHits"[\s\S]*compareKeyHits/);
+  assert.match(panelFn, /tab === "keyHits"[\s\S]*formatCompactHits[\s\S]*compareKeyHits[\s\S]*formatExactHits/);
   assert.match(panelFn, /tab === "keyAcc"[\s\S]*compareKeyAcc/);
-  assert.doesNotMatch(panelFn.split('tab === "keySpeed"')[1].split('tab === "finger"')[0], /compareKey/);
+  assert.match(panelFn, /tab === "keySpeed"[\s\S]*compareKeySpeed/);
+  assert.match(extractFunction(html, "renderKeyStatGrid"), /data-tip=/);
+  assert.match(html, /\.mypage-key-grid \.item\.has-tip:hover::after/);
 
   const state = {
     keyStats: {
-      a: { hits: 10, correct: 10, wrong: 0 },
-      b: { hits: 25, correct: 20, wrong: 5 },
-      c: { hits: 25, correct: 25, wrong: 0 },
-      d: { hits: 10, correct: 8, wrong: 2 }
+      a: { hits: 10, correct: 10, wrong: 0, totalMs: 2000, timedHits: 10 },
+      b: { hits: 25, correct: 20, wrong: 5, totalMs: 2000, timedHits: 20 },
+      c: { hits: 25, correct: 25, wrong: 0, totalMs: 2500, timedHits: 25 },
+      d: { hits: 10, correct: 8, wrong: 2, totalMs: 2400, timedHits: 8 }
     }
   };
   const helpers = new Function(
@@ -1063,12 +1065,25 @@ test("mypage keyHits sorts by hits desc then asc and keyAcc sorts by accuracy de
       extractFunction(html, "isTrackableKey") + "\n" +
       extractFunction(html, "keyStatEntries") + "\n" +
       extractFunction(html, "keyAccuracy") + "\n" +
+      extractFunction(html, "keySpeed") + "\n" +
+      extractFunction(html, "formatCompactHits") + "\n" +
+      extractFunction(html, "formatExactHits") + "\n" +
       extractFunction(html, "compareKeyHits") + "\n" +
       extractFunction(html, "compareKeyAcc") + "\n" +
-      "return { keyStatEntries, compareKeyHits, compareKeyAcc };"
+      extractFunction(html, "compareKeySpeed") + "\n" +
+      "return { keyStatEntries, formatCompactHits, formatExactHits, compareKeyHits, compareKeyAcc, compareKeySpeed };"
   )(state);
 
   assert.deepEqual(helpers.keyStatEntries().sort(helpers.compareKeyHits), ["b", "c", "a", "d"]);
   assert.deepEqual(helpers.keyStatEntries().sort(helpers.compareKeyAcc), ["a", "c", "b", "d"]);
+  assert.deepEqual(helpers.keyStatEntries().sort(helpers.compareKeySpeed), ["b", "c", "a", "d"]);
   assert.deepEqual(helpers.keyStatEntries(), ["a", "b", "c", "d"]);
+
+  assert.equal(helpers.formatCompactHits(704), "704타");
+  assert.equal(helpers.formatCompactHits(9999), "9999타");
+  assert.equal(helpers.formatCompactHits(54321), "5만타");
+  assert.equal(helpers.formatCompactHits(305000), "30만타");
+  assert.equal(helpers.formatCompactHits(4001234), "400만타");
+  assert.equal(helpers.formatCompactHits(226692428), "2억타");
+  assert.equal(helpers.formatExactHits(661053638), "661,053,638타");
 });

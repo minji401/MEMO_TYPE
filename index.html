@@ -1439,19 +1439,49 @@
       font-size: 13px;
     }
     .mypage-key-grid .item {
+      position: relative;
       display: flex;
       justify-content: space-between;
+      align-items: center;
       gap: 8px;
       padding: 6px 8px;
       background: var(--bg-soft);
       border-radius: 6px;
+    }
+    .mypage-key-grid .item.has-tip {
+      cursor: default;
+    }
+    .mypage-key-grid .item.has-tip::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 50%;
+      bottom: calc(100% + 6px);
+      transform: translateX(-50%);
+      z-index: 10;
+      pointer-events: none;
+      background: var(--bg-elev);
+      border: 1px solid var(--caret);
+      color: var(--text);
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+    .mypage-key-grid .item.has-tip:hover::after {
+      opacity: 1;
     }
     .mypage-key-grid .ch {
       color: var(--caret);
       font-weight: 600;
       min-width: 1.5ch;
     }
-    .mypage-key-grid .val { color: var(--text); }
+    .mypage-key-grid .val {
+      color: var(--text);
+      white-space: nowrap;
+    }
     .mypage-table {
       width: 100%;
       table-layout: fixed;
@@ -6076,6 +6106,19 @@
 
       const MYPAGE_PAGE_SIZE = 6;
 
+      function formatCompactHits(n) {
+        const num = Math.max(0, Math.floor(Number(n) || 0));
+        if (num < 10000) return num + "타";
+        if (num < 100000000) return Math.floor(num / 10000) + "만타";
+        if (num < 1000000000000) return Math.floor(num / 100000000) + "억타";
+        return Math.floor(num / 1000000000000) + "조타";
+      }
+
+      function formatExactHits(n) {
+        const num = Math.max(0, Math.floor(Number(n) || 0));
+        return num.toLocaleString("ko-KR") + "타";
+      }
+
       function compareKeyHits(a, b) {
         const diff = (state.keyStats[b].hits || 0) - (state.keyStats[a].hits || 0);
         return diff !== 0 ? diff : a.localeCompare(b);
@@ -6086,13 +6129,20 @@
         return diff !== 0 ? diff : a.localeCompare(b);
       }
 
-      function renderKeyStatGrid(formatter, comparator) {
+      function compareKeySpeed(a, b) {
+        const diff = keySpeed(b) - keySpeed(a);
+        return diff !== 0 ? diff : a.localeCompare(b);
+      }
+
+      function renderKeyStatGrid(formatter, comparator, tipFormatter) {
         const keys = keyStatEntries();
         if (typeof comparator === "function") keys.sort(comparator);
         if (!keys.length) return '<p class="note">연습하면서 친 영어·기호 글자가 여기에 쌓입니다.</p>';
         return '<div class="mypage-key-grid">' + keys.map(function (ch) {
-          return '<div class="item"><span class="ch">' + esc(keyDisplay(ch)) +
-            '</span><span class="val">' + formatter(ch) + "</span></div>";
+          const tip = typeof tipFormatter === "function" ? tipFormatter(ch) : "";
+          const tipAttr = tip ? ' data-tip="' + esc(tip) + '" title="' + esc(tip) + '"' : "";
+          return '<div class="item' + (tip ? " has-tip" : "") + '"' + tipAttr + '><span class="ch">' +
+            esc(keyDisplay(ch)) + '</span><span class="val">' + formatter(ch) + "</span></div>";
         }).join("") + "</div>";
       }
 
@@ -6218,7 +6268,11 @@
         }
         if (tab === "keyHits") {
           return "<h3 style='margin-bottom:12px;color:var(--caret)'>글쇠별 타수</h3>" +
-            renderKeyStatGrid(function (ch) { return (state.keyStats[ch].hits || 0) + "타"; }, compareKeyHits);
+            renderKeyStatGrid(
+              function (ch) { return formatCompactHits(state.keyStats[ch].hits || 0); },
+              compareKeyHits,
+              function (ch) { return formatExactHits(state.keyStats[ch].hits || 0); }
+            );
         }
         if (tab === "keyAcc") {
           return "<h3 style='margin-bottom:12px;color:var(--caret)'>글쇠별 정확도</h3>" +
@@ -6226,7 +6280,7 @@
         }
         if (tab === "keySpeed") {
           return "<h3 style='margin-bottom:12px;color:var(--caret)'>글쇠별 속도</h3>" +
-            renderKeyStatGrid(function (ch) { return keySpeed(ch) + "타"; });
+            renderKeyStatGrid(function (ch) { return keySpeed(ch) + "타"; }, compareKeySpeed);
         }
         if (tab === "finger") {
           return "<h3 style='margin-bottom:12px;color:var(--caret)'>손가락 빠르기</h3>" +
