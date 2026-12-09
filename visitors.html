@@ -5,71 +5,800 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#323437" />
   <title>방문자 수 - MEMO TYPE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
+    :root {
+      --bg: #323437;
+      --bg-elev: #2c2e31;
+      --bg-soft: #36383b;
+      --sub: #8a8c90;
+      --sub-alt: #4b4d50;
+      --text: #d1d0c5;
+      --caret: #e2b714;
+      --caret-dim: rgba(226, 183, 20, 0.16);
+      --session: #58b4e8;
+      --session-dim: rgba(88, 180, 232, 0.16);
+      --shadow: rgba(0, 0, 0, 0.35);
+    }
+
     * { box-sizing: border-box; }
+
     body {
       min-height: 100vh;
       margin: 0;
-      display: grid;
-      place-items: center;
-      padding: 24px;
-      background: #323437;
-      color: #d1d0c5;
-      font-family: "Noto Sans KR", sans-serif;
-      text-align: center;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 28px 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Noto Sans KR", "JetBrains Mono", sans-serif;
     }
-    main {
-      width: min(100%, 420px);
-      padding: 32px 24px;
-      border-radius: 12px;
-      background: #2c2e31;
+
+    main.visitor-shell {
+      width: min(100%, 960px);
+      padding: 26px 28px 24px;
+      border-radius: 14px;
+      background: var(--bg-elev);
+      border: 1px solid var(--sub-alt);
+      box-shadow: 0 18px 44px var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
     }
-    h1 { margin: 0 0 12px; font-size: 24px; }
-    p { margin: 0 0 24px; color: #a4a4a0; line-height: 1.6; }
+
+    .visitor-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .visitor-head h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .visitor-head p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--sub);
+      line-height: 1.5;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--sub-alt);
+      background: var(--bg-soft);
+      color: var(--caret);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .back-link:hover,
+    .back-link:focus-visible {
+      border-color: var(--caret);
+      background: var(--caret-dim);
+      outline: none;
+    }
+
+    /* Top-left horizontal summary cards (same structural feel as MEMO TYPE trend view) */
     .cards {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      align-items: stretch;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--bg);
+      border: 1px solid var(--sub-alt);
+      border-radius: 10px;
+      padding: 13px 16px;
+      min-width: 230px;
+      max-width: 300px;
+      flex: 0 1 auto;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex: 0 0 auto;
+    }
+
+    .card-dot.is-daily { background: var(--caret); }
+    .card-dot.is-session { background: var(--session); }
+
+    .card h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .card.is-daily h2 { color: var(--caret); }
+    .card.is-session h2 { color: var(--session); }
+
+    .card p {
+      margin: 0 0 4px;
+      font-size: 11.5px;
+      color: var(--sub);
+      line-height: 1.45;
+    }
+
+    .card img {
+      display: block;
+      margin: 0;
+      height: 20px;
+      width: auto;
+      align-self: flex-start;
+    }
+
+    /* Graph panel underneath with side margins */
+    .chart-stage {
+      padding: 0 12px;
+    }
+
+    .chart-panel {
+      background: var(--bg);
+      border: 1px solid var(--sub-alt);
+      border-radius: 12px;
+      padding: 18px 22px 16px;
       display: flex;
       flex-direction: column;
       gap: 14px;
-      margin-bottom: 24px;
     }
-    .card {
-      background: #323437;
-      border: 1px solid #4b4d50;
-      border-radius: 10px;
-      padding: 16px;
+
+    .chart-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
     }
-    .card h2 {
-      margin: 0 0 4px;
+
+    .chart-head-left h3 {
+      margin: 0 0 3px;
       font-size: 15px;
-      color: #e2b714;
+      font-weight: 600;
+      color: var(--caret);
+    }
+
+    .chart-sub {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--sub);
+    }
+
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+
+    .legend-line {
+      display: inline-block;
+      width: 20px;
+      height: 0;
+      border-top: 2.5px solid var(--caret);
+    }
+
+    .legend-line.is-session {
+      border-top-color: var(--session);
+      border-top-style: dashed;
+    }
+
+    .visitor-chart-wrap {
+      position: relative;
+      width: 100%;
+      padding: 4px 10px 0;
+    }
+
+    .visitor-chart-wrap svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      overflow: visible;
+      user-select: none;
+      touch-action: pan-y;
+    }
+
+    .axis-line {
+      stroke: var(--sub-alt);
+      stroke-width: 1.5;
+    }
+
+    .grid-line {
+      stroke: rgba(209, 208, 197, 0.08);
+      stroke-width: 1;
+      stroke-dasharray: 3 4;
+    }
+
+    .axis-label {
+      fill: var(--sub);
+      font-family: "JetBrains Mono", "Noto Sans KR", sans-serif;
+      font-size: 11px;
+    }
+
+    .axis-title {
+      fill: var(--sub);
+      font-family: "Noto Sans KR", sans-serif;
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .line-daily {
+      fill: none;
+      stroke: var(--caret);
+      stroke-width: 2.6;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+
+    .line-session {
+      fill: none;
+      stroke: var(--session);
+      stroke-width: 2.6;
+      stroke-dasharray: 7 5;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+
+    .dot-daily {
+      fill: var(--caret);
+      stroke: var(--bg);
+      stroke-width: 2;
+    }
+
+    .dot-session {
+      fill: var(--session);
+      stroke: var(--bg);
+      stroke-width: 2;
+    }
+
+    .dot-overlap-outer {
+      fill: var(--session);
+      stroke: var(--bg);
+      stroke-width: 2;
+    }
+
+    .dot-overlap-inner {
+      fill: var(--caret);
+      stroke: var(--bg);
+      stroke-width: 1.4;
+    }
+
+    .hover-guide {
+      stroke: rgba(209, 208, 197, 0.28);
+      stroke-width: 1;
+      stroke-dasharray: 4 3;
+      pointer-events: none;
+    }
+
+    .hover-dot {
+      pointer-events: none;
+    }
+
+    .hit-area {
+      fill: transparent;
+      cursor: crosshair;
+    }
+
+    .visitor-chart-tip {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      transform: translate(-50%, calc(-100% - 12px));
+      background: var(--bg-soft);
+      border: 1px solid var(--sub-alt);
+      border-radius: 8px;
+      padding: 8px 11px;
+      color: var(--text);
+      font-size: 11.5px;
+      line-height: 1.5;
+      white-space: nowrap;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      transition: opacity 0.1s ease;
+    }
+
+    .visitor-chart-tip.show { opacity: 1; }
+
+    .tip-date {
+      font-family: "JetBrains Mono", monospace;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 3px;
+      border-bottom: 1px solid rgba(209, 208, 197, 0.12);
+      padding-bottom: 3px;
+    }
+
+    .tip-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .tip-row .k {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #bdbcb3;
+    }
+
+    .tip-row .v {
+      font-family: "JetBrains Mono", monospace;
       font-weight: 600;
     }
-    .card p {
-      margin: 0 0 12px;
-      font-size: 12px;
-      color: #a4a4a0;
+
+    .tip-row.is-daily .v { color: var(--caret); }
+    .tip-row.is-session .v { color: var(--session); }
+
+    .chart-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--sub);
+      border-top: 1px solid rgba(209, 208, 197, 0.08);
+      padding-top: 10px;
     }
-    img { display: block; margin: 0 auto; }
-    a { color: #e2b714; }
+
+    .chart-empty {
+      margin: 24px 0;
+      text-align: center;
+      color: var(--sub);
+      font-size: 13px;
+    }
+
+    @media (max-width: 640px) {
+      body { padding: 14px 10px; align-items: flex-start; }
+      main.visitor-shell { padding: 18px 16px; }
+      .chart-stage { padding: 0 4px; }
+      .chart-panel { padding: 14px 12px; }
+      .visitor-chart-wrap { padding: 4px 2px 0; }
+      .card { min-width: 0; flex: 1 1 180px; max-width: none; }
+    }
   </style>
 </head>
 <body>
-  <main>
-    <h1>방문자 수</h1>
-    <p>이 페이지를 열어도 방문자 수는 증가하지 않습니다.</p>
+  <main class="visitor-shell">
+    <header class="visitor-head">
+      <div>
+        <h1>방문자 수</h1>
+        <p>이 페이지를 열어도 방문자 수는 증가하지 않습니다.</p>
+      </div>
+      <a class="back-link" href="./index.html">타자 연습으로 돌아가기</a>
+    </header>
+
     <div class="cards">
-      <section class="card">
-        <h2>하루 1회 방문</h2>
+      <section class="card is-daily">
+        <div class="card-title">
+          <span class="card-dot is-daily" aria-hidden="true"></span>
+          <h2>하루 1회 방문</h2>
+        </div>
         <p>같은 브라우저에서는 하루에 한 번만 집계됩니다.</p>
         <img src="https://visitor-badge.laobi.icu/badge?page_id=minji401.MEMO_TYPE.daily_v1&amp;query_only=true&amp;left_text=Daily" alt="MEMO TYPE 하루 1회 방문자 수" />
       </section>
-      <section class="card">
-        <h2>세션별 방문</h2>
+      <section class="card is-session">
+        <div class="card-title">
+          <span class="card-dot is-session" aria-hidden="true"></span>
+          <h2>세션별 방문</h2>
+        </div>
         <p>새로고침은 제외하고 탭/세션당 한 번만 집계됩니다.</p>
         <img src="https://visitor-badge.laobi.icu/badge?page_id=minji401.MEMO_TYPE.session_v1&amp;query_only=true&amp;left_text=Session" alt="MEMO TYPE 세션별 방문자 수" />
       </section>
     </div>
-    <a href="./index.html">타자 연습으로 돌아가기</a>
+
+    <div class="chart-stage">
+      <section class="chart-panel" aria-label="일별 방문자 그래프">
+        <div class="chart-head">
+          <div class="chart-head-left">
+            <h3>일별 방문자 추이</h3>
+            <p class="chart-sub">매일 자정(00:00 KST) 기준 기록 · 당일 누적 − 전일 누적</p>
+          </div>
+          <div class="chart-legend" aria-label="그래프 범례">
+            <span class="legend-item"><i class="legend-line" aria-hidden="true"></i>하루 1회 방문</span>
+            <span class="legend-item"><i class="legend-line is-session" aria-hidden="true"></i>세션별 방문</span>
+          </div>
+        </div>
+        <div id="visitorChartHost"></div>
+        <div class="chart-meta">
+          <span id="visitorChartUpdated">기록을 불러오는 중...</span>
+          <span id="visitorChartSummary"></span>
+        </div>
+      </section>
+    </div>
   </main>
+
+  <script src="./visitor-history.js"></script>
+  <script>
+    function escHtml(text) {
+      return String(text == null ? "" : text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\x22/g, "&quot;");
+    }
+
+    /**
+     * Pick up to maxCount evenly spaced indices across [0, length - 1]
+     * using (maxCount - 1) equal divisions, always keeping first (0) and last (length - 1).
+     */
+    function sampleIndices(length, maxCount) {
+      const n = Math.max(0, Math.floor(Number(length) || 0));
+      const limit = Math.max(2, Math.floor(Number(maxCount) || 2));
+      if (n === 0) return [];
+      if (n <= limit) {
+        const all = [];
+        for (let i = 0; i < n; i += 1) all.push(i);
+        return all;
+      }
+      const out = [];
+      const seen = {};
+      for (let k = 0; k < limit; k += 1) {
+        const idx = Math.round((k * (n - 1)) / (limit - 1));
+        if (!seen[idx]) {
+          seen[idx] = true;
+          out.push(idx);
+        }
+      }
+      return out;
+    }
+
+    /**
+     * Build clean integer Y-axis ticks starting from 0 in the 1st quadrant.
+     */
+    function buildYAxisTicks(rawMax) {
+      const peak = Math.max(1, Math.ceil(Number(rawMax) || 0));
+      const roughStep = peak / 4;
+      const pow10 = Math.pow(10, Math.floor(Math.log10(Math.max(1, roughStep))));
+      const scaled = roughStep / pow10;
+      let mult = 1;
+      if (scaled <= 1) mult = 1;
+      else if (scaled <= 2) mult = 2;
+      else if (scaled <= 5) mult = 5;
+      else mult = 10;
+      const step = Math.max(1, Math.round(mult * pow10));
+      const yMax = Math.max(step, Math.ceil(peak / step) * step);
+      const ticks = [];
+      for (let v = 0; v <= yMax; v += step) {
+        ticks.push(v);
+      }
+      return { yMax: yMax, ticks: ticks };
+    }
+
+    function normalizeHistoryEntries(rawHistory) {
+      const list = Array.isArray(rawHistory && rawHistory.entries) ? rawHistory.entries : [];
+      const map = {};
+      list.forEach(function (item) {
+        if (!item || typeof item.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) return;
+        map[item.date] = {
+          date: item.date,
+          daily: Math.max(0, Math.floor(Number(item.daily) || 0)),
+          session: Math.max(0, Math.floor(Number(item.session) || 0)),
+          dailyTotal: Math.max(0, Math.floor(Number(item.dailyTotal) || 0)),
+          sessionTotal: Math.max(0, Math.floor(Number(item.sessionTotal) || 0))
+        };
+      });
+      return Object.keys(map).sort().map(function (k) { return map[k]; });
+    }
+
+    function formatAxisDate(dateStr, spanDays, multiYear) {
+      if (!dateStr || dateStr.length < 10) return "";
+      const yyyy = dateStr.slice(0, 4);
+      const yy = dateStr.slice(2, 4);
+      const mm = dateStr.slice(5, 7);
+      const dd = dateStr.slice(8, 10);
+      if (spanDays > 365) return yyyy + "." + mm;
+      if (multiYear) return yy + "." + mm + "." + dd;
+      return mm + "." + dd;
+    }
+
+    function computeSpanDays(entries) {
+      if (entries.length < 2) return 0;
+      const t0 = new Date(entries[0].date + "T00:00:00Z").getTime();
+      const t1 = new Date(entries[entries.length - 1].date + "T00:00:00Z").getTime();
+      if (isNaN(t0) || isNaN(t1)) return 0;
+      return Math.max(0, Math.round((t1 - t0) / 86400000));
+    }
+
+    function renderVisitorComparisonChart(entries) {
+      if (!entries.length) {
+        return {
+          html: '<p class="chart-empty">아직 기록된 날짜별 방문자 데이터가 없습니다.</p>',
+          coords: [],
+          bounds: null
+        };
+      }
+
+      const W = 760;
+      const H = 296;
+      const padL = 48;
+      const padR = 24;
+      const padT = 26;
+      const padB = 44;
+      const innerW = W - padL - padR;
+      const innerH = H - padT - padB;
+      const originX = padL;
+      const originY = H - padB;
+
+      let rawMax = 1;
+      entries.forEach(function (e) {
+        if (e.daily > rawMax) rawMax = e.daily;
+        if (e.session > rawMax) rawMax = e.session;
+      });
+      const yInfo = buildYAxisTicks(rawMax);
+      const yMax = yInfo.yMax;
+
+      // Always start at (0, 0) in the 1st quadrant, then connect daily records using (n - 1) equal divisions.
+      const plot = [{ date: "", daily: 0, session: 0, origin: true }].concat(entries);
+      const denom = Math.max(1, plot.length - 1);
+      const coords = plot.map(function (p, i) {
+        const x = originX + (i / denom) * innerW;
+        const yDaily = originY - (p.daily / yMax) * innerH;
+        const ySession = originY - (p.session / yMax) * innerH;
+        return {
+          index: i,
+          x: x,
+          yDaily: yDaily,
+          ySession: ySession,
+          p: p
+        };
+      });
+
+      const dailyPoly = coords.map(function (c) {
+        return c.x.toFixed(1) + "," + c.yDaily.toFixed(1);
+      }).join(" ");
+      const sessionPoly = coords.map(function (c) {
+        return c.x.toFixed(1) + "," + c.ySession.toFixed(1);
+      }).join(" ");
+
+      const yGridHtml = yInfo.ticks.map(function (tickVal) {
+        const y = originY - (tickVal / yMax) * innerH;
+        const grid = tickVal > 0
+          ? '<line class="grid-line" x1="' + originX + '" y1="' + y.toFixed(1) +
+            '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '"></line>'
+          : "";
+        const label = '<text class="axis-label" x="' + (originX - 10) + '" y="' + (y + 4).toFixed(1) +
+          '" text-anchor="end">' + tickVal + "</text>";
+        return grid + label;
+      }).join("");
+
+      // Compress dots & X-axis labels when many dates accumulate so nothing overlaps or overflows.
+      const MAX_VISIBLE_DOTS = 25;
+      const MAX_X_TICKS = 6;
+      const dotEntryIndices = sampleIndices(entries.length, MAX_VISIBLE_DOTS);
+      const tickEntryIndices = sampleIndices(entries.length, MAX_X_TICKS);
+
+      const dotsHtml = dotEntryIndices.map(function (entryIdx) {
+        const c = coords[entryIdx + 1];
+        if (!c) return "";
+        if (c.p.daily === c.p.session) {
+          return '<circle class="dot-overlap-outer" cx="' + c.x.toFixed(1) + '" cy="' + c.ySession.toFixed(1) + '" r="6"></circle>' +
+            '<circle class="dot-overlap-inner" cx="' + c.x.toFixed(1) + '" cy="' + c.yDaily.toFixed(1) + '" r="3.2"></circle>';
+        }
+        return '<circle class="dot-daily" cx="' + c.x.toFixed(1) + '" cy="' + c.yDaily.toFixed(1) + '" r="4.5"></circle>' +
+          '<circle class="dot-session" cx="' + c.x.toFixed(1) + '" cy="' + c.ySession.toFixed(1) + '" r="4.5"></circle>';
+      }).join("");
+
+      const spanDays = computeSpanDays(entries);
+      const multiYear = entries[0].date.slice(0, 4) !== entries[entries.length - 1].date.slice(0, 4);
+
+      const xTicksHtml =
+        '<text class="axis-label" x="' + originX + '" y="' + (originY + 20) + '" text-anchor="middle">0</text>' +
+        tickEntryIndices.map(function (entryIdx, pos) {
+          const c = coords[entryIdx + 1];
+          if (!c) return "";
+          const anchor = pos === tickEntryIndices.length - 1 ? "end" : "middle";
+          const label = formatAxisDate(c.p.date, spanDays, multiYear);
+          return '<line class="axis-line" x1="' + c.x.toFixed(1) + '" y1="' + originY +
+            '" x2="' + c.x.toFixed(1) + '" y2="' + (originY + 5) + '"></line>' +
+            '<text class="axis-label" x="' + c.x.toFixed(1) + '" y="' + (originY + 20) +
+            '" text-anchor="' + anchor + '">' + escHtml(label) + "</text>";
+        }).join("");
+
+      const svg =
+        '<div class="visitor-chart-wrap">' +
+        '<div class="visitor-chart-tip" hidden></div>' +
+        '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="날짜별 하루 1회 방문과 세션별 방문 비교 그래프">' +
+        yGridHtml +
+        '<text class="axis-title" x="' + (originX - 8) + '" y="' + (padT - 10) + '" text-anchor="end">방문자 수</text>' +
+        '<text class="axis-title" x="' + (W - padR) + '" y="' + (H - 4) + '" text-anchor="end">날짜</text>' +
+        '<line class="axis-line" x1="' + originX + '" y1="' + padT + '" x2="' + originX + '" y2="' + originY + '"></line>' +
+        '<line class="axis-line" x1="' + originX + '" y1="' + originY + '" x2="' + (W - padR) + '" y2="' + originY + '"></line>' +
+        xTicksHtml +
+        '<polyline class="line-daily" points="' + dailyPoly + '"></polyline>' +
+        '<polyline class="line-session" points="' + sessionPoly + '"></polyline>' +
+        dotsHtml +
+        '<line class="hover-guide" x1="0" y1="' + padT + '" x2="0" y2="' + originY + '" hidden></line>' +
+        '<circle class="hover-dot dot-session" cx="0" cy="0" r="6" hidden></circle>' +
+        '<circle class="hover-dot dot-daily" cx="0" cy="0" r="6" hidden></circle>' +
+        '<rect class="hit-area" x="' + originX + '" y="' + padT + '" width="' + innerW + '" height="' + innerH + '"></rect>' +
+        "</svg>" +
+        "</div>";
+
+      return {
+        html: svg,
+        coords: coords,
+        bounds: { W: W, H: H, originX: originX, originY: originY, innerW: innerW, innerH: innerH },
+        compressed: entries.length > MAX_VISIBLE_DOTS
+      };
+    }
+
+    function formatUpdatedLabel(iso) {
+      if (!iso || typeof iso !== "string") return "자정(00:00 KST) 자동 기록";
+      const m = iso.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+      if (!m) return "최근 기록: " + iso;
+      return "최근 기록: " + m[1] + " " + m[2] + " (KST)";
+    }
+
+    function bindChartInteraction(host, chartData) {
+      if (!host || !chartData || !chartData.bounds) return;
+      const wrap = host.querySelector(".visitor-chart-wrap");
+      const svg = host.querySelector("svg");
+      const tip = host.querySelector(".visitor-chart-tip");
+      const guide = host.querySelector(".hover-guide");
+      const hoverDaily = host.querySelector(".hover-dot.dot-daily");
+      const hoverSession = host.querySelector(".hover-dot.dot-session");
+      const hitArea = host.querySelector(".hit-area");
+      if (!wrap || !svg || !tip || !guide || !hoverDaily || !hoverSession || !hitArea) return;
+
+      const dataCoords = chartData.coords.slice(1);
+      if (!dataCoords.length) return;
+
+      function hide() {
+        tip.classList.remove("show");
+        tip.hidden = true;
+        guide.setAttribute("hidden", "");
+        hoverDaily.setAttribute("hidden", "");
+        hoverSession.setAttribute("hidden", "");
+      }
+
+      function showAtClientX(clientX) {
+        const svgRect = svg.getBoundingClientRect();
+        const wrapRect = wrap.getBoundingClientRect();
+        if (!svgRect.width) return;
+        const svgX = ((clientX - svgRect.left) / svgRect.width) * chartData.bounds.W;
+
+        let nearest = dataCoords[0];
+        let bestDist = Math.abs(svgX - nearest.x);
+        for (let i = 1; i < dataCoords.length; i += 1) {
+          const dist = Math.abs(svgX - dataCoords[i].x);
+          if (dist < bestDist) {
+            bestDist = dist;
+            nearest = dataCoords[i];
+          }
+        }
+
+        guide.setAttribute("x1", nearest.x.toFixed(1));
+        guide.setAttribute("x2", nearest.x.toFixed(1));
+        guide.removeAttribute("hidden");
+
+        const sameVal = nearest.p.daily === nearest.p.session;
+        hoverSession.setAttribute("cx", nearest.x.toFixed(1));
+        hoverSession.setAttribute("cy", nearest.ySession.toFixed(1));
+        hoverSession.setAttribute("r", sameVal ? "7.5" : "6");
+        hoverSession.removeAttribute("hidden");
+
+        hoverDaily.setAttribute("cx", nearest.x.toFixed(1));
+        hoverDaily.setAttribute("cy", nearest.yDaily.toFixed(1));
+        hoverDaily.setAttribute("r", sameVal ? "4.2" : "6");
+        hoverDaily.removeAttribute("hidden");
+
+        tip.innerHTML =
+          '<div class="tip-date">' + escHtml(nearest.p.date) + "</div>" +
+          '<div class="tip-row is-daily"><span class="k"><i class="card-dot is-daily"></i>하루 1회 방문</span><span class="v">' + nearest.p.daily + "명</span></div>" +
+          '<div class="tip-row is-session"><span class="k"><i class="card-dot is-session"></i>세션별 방문</span><span class="v">' + nearest.p.session + "명</span></div>";
+        tip.hidden = false;
+        tip.classList.add("show");
+
+        const px = (nearest.x / chartData.bounds.W) * svgRect.width + (svgRect.left - wrapRect.left);
+        const topY = Math.min(nearest.yDaily, nearest.ySession);
+        const py = (topY / chartData.bounds.H) * svgRect.height + (svgRect.top - wrapRect.top);
+        const halfTip = (tip.offsetWidth || 140) / 2;
+        const clampedX = Math.max(halfTip + 6, Math.min(wrapRect.width - halfTip - 6, px));
+        tip.style.left = clampedX.toFixed(1) + "px";
+        tip.style.top = Math.max(54, py).toFixed(1) + "px";
+      }
+
+      hitArea.addEventListener("mousemove", function (e) { showAtClientX(e.clientX); });
+      hitArea.addEventListener("mouseleave", hide);
+      hitArea.addEventListener("touchstart", function (e) {
+        if (e.touches && e.touches[0]) showAtClientX(e.touches[0].clientX);
+      }, { passive: true });
+      hitArea.addEventListener("touchmove", function (e) {
+        if (e.touches && e.touches[0]) showAtClientX(e.touches[0].clientX);
+      }, { passive: true });
+    }
+
+    function renderVisitorHistory(historyData) {
+      const host = document.getElementById("visitorChartHost");
+      const updatedEl = document.getElementById("visitorChartUpdated");
+      const summaryEl = document.getElementById("visitorChartSummary");
+      if (!host) return;
+
+      const entries = normalizeHistoryEntries(historyData);
+      const rendered = renderVisitorComparisonChart(entries);
+      host.innerHTML = rendered.html;
+      bindChartInteraction(host, rendered);
+
+      if (updatedEl) {
+        updatedEl.textContent = formatUpdatedLabel(historyData && historyData.updatedAt);
+      }
+      if (summaryEl) {
+        if (!entries.length) {
+          summaryEl.textContent = "";
+        } else {
+          const latest = entries[entries.length - 1];
+          summaryEl.textContent =
+            "총 " + entries.length + "일 기록" +
+            (rendered.compressed ? " · 화면 맞춤 압축" : "") +
+            " · 최근(" + latest.date + ") 하루 " + latest.daily + " / 세션 " + latest.session;
+        }
+      }
+    }
+
+    (function initVisitorChart() {
+      if (window.MEMOTYPE_VISITOR_HISTORY) {
+        renderVisitorHistory(window.MEMOTYPE_VISITOR_HISTORY);
+      }
+      const proto = window.location.protocol;
+      if (proto === "http:" || proto === "https:") {
+        fetch("./visitor-history.json?ts=" + Date.now(), { cache: "no-store" })
+          .then(function (res) {
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            renderVisitorHistory(data);
+          })
+          .catch(function () {
+            if (!window.MEMOTYPE_VISITOR_HISTORY) {
+              renderVisitorHistory({ entries: [] });
+            }
+          });
+      }
+    })();
+  </script>
 </body>
 </html>

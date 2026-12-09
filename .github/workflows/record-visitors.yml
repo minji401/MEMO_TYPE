@@ -1,0 +1,36 @@
+name: Record daily visitor counts
+
+on:
+  schedule:
+    # 00:00 KST (UTC+9) every day
+    - cron: "0 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: record-visitors
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Fetch read-only visitor totals and update history
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: node scripts/record-visitors.mjs
+      - name: Commit updated visitor history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add visitor-history.json visitor-history.js
+          if ! git diff --cached --quiet; then
+            git commit -m "Update daily visitor history"
+            git push
+          fi

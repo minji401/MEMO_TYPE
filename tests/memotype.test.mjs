@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import {
+  parseVisitorBadgeSvg,
+  resolveRecordDate,
+  applyVisitorSnapshot
+} from "../scripts/record-visitors.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
@@ -1086,4 +1091,138 @@ test("mypage keyHits, keyAcc, and keySpeed sort descending with compact hit labe
   assert.equal(helpers.formatCompactHits(4001234), "400만타");
   assert.equal(helpers.formatCompactHits(226692428), "2억타");
   assert.equal(helpers.formatExactHits(661053638), "661,053,638타");
+});
+
+test("visitor history recording computes midnight KST daily diffs cleanly", () => {
+  const sampleSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg"><g><text>Daily</text><text>Daily</text><text>9</text><text>9</text></g></svg>';
+  assert.equal(parseVisitorBadgeSvg(sampleSvg), 9);
+  assert.equal(parseVisitorBadgeSvg("<svg><text>Session</text><text>1,234</text></svg>"), 1234);
+  assert.throws(() => parseVisitorBadgeSvg("<svg><text>error</text></svg>"));
+
+  // 2026-12-10 00:05 KST = 2026-12-09 15:05 UTC -> schedule records 2026-12-09
+  assert.equal(resolveRecordDate(new Date("2026-12-09T15:05:00Z"), "schedule"), "2026-12-09");
+  // Even with 1.5h cron jitter (01:30 KST), schedule still records 2026-12-09
+  assert.equal(resolveRecordDate(new Date("2026-12-09T16:30:00Z"), "schedule"), "2026-12-09");
+  // Manual run at 2026-12-09 11:50 KST = 2026-12-09 02:50 UTC -> records 2026-12-09
+  assert.equal(resolveRecordDate(new Date("2026-12-09T02:50:00Z"), "workflow_dispatch"), "2026-12-09");
+
+  // Starting from empty history (prior baseline = 0)
+  const day1 = applyVisitorSnapshot({ entries: [] }, {
+    date: "2026-12-08",
+    dailyTotal: 5,
+    sessionTotal: 5,
+    updatedAt: "2026-12-09T00:00:00+09:00"
+  });
+  assert.deepEqual(day1.entries, [
+    { date: "2026-12-08", daily: 5, session: 5, dailyTotal: 5, sessionTotal: 5 }
+  ]);
+
+  // Day 2 subtracts Day 1 cumulative totals
+  const day2 = applyVisitorSnapshot(day1, {
+    date: "2026-12-09",
+    dailyTotal: 9,
+    sessionTotal: 10,
+    updatedAt: "2026-12-09T11:50:00+09:00"
+  });
+  assert.deepEqual(day2.entries[1], {
+    date: "2026-12-09",
+    daily: 4,
+    session: 5,
+    dailyTotal: 9,
+    sessionTotal: 10
+  });
+
+  // Re-recording the same day at midnight is idempotent against previous day's baseline
+  const day2Final = applyVisitorSnapshot(day2, {
+    date: "2026-12-09",
+    dailyTotal: 12,
+    sessionTotal: 16,
+    updatedAt: "2026-12-10T00:00:00+09:00"
+  });
+  assert.equal(day2Final.entries.length, 2);
+  assert.deepEqual(day2Final.entries[1], {
+    date: "2026-12-09",
+    daily: 7,
+    session: 11,
+    dailyTotal: 12,
+    sessionTotal: 16
+  });
+
+  const seeded = JSON.parse(fs.readFileSync(path.join(root, "visitor-history.json"), "utf8"));
+  assert.equal(seeded.entries[0].date, "2026-12-08");
+  assert.equal(seeded.entries[0].daily, 5);
+  assert.equal(seeded.entries[0].session, 5);
+  assert.equal(seeded.entries[1].date, "2026-12-09");
+  assert.equal(seeded.entries[1].daily, seeded.entries[1].dailyTotal - 5);
+  assert.equal(seeded.entries[1].session, seeded.entries[1].sessionTotal - 5);
+
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/record-visitors.yml"), "utf8");
+  assert.match(workflow, /cron:\s*"0 15 \* \* \*"/);
+  assert.match(workflow, /node scripts\/record-visitors\.mjs/);
+});
+
+test("visitors page renders overlaid 1st-quadrant graph with horizontal top-left cards and compression", () => {
+  const visitorHtml = fs.readFileSync(path.join(root, "visitors.html"), "utf8");
+  assert.match(visitorHtml, /\.cards\s*\{[\s\S]*flex-direction:\s*row[\s\S]*justify-content:\s*flex-start/);
+  assert.match(visitorHtml, /\.chart-stage\s*\{[\s\S]*padding:\s*0\s+12px/);
+  assert.match(visitorHtml, /id="visitorChartHost"/);
+
+  const helpers = new Function(
+    '"use strict";\n' +
+      extractFunction(visitorHtml, "escHtml") + "\n" +
+      extractFunction(visitorHtml, "sampleIndices") + "\n" +
+      extractFunction(visitorHtml, "buildYAxisTicks") + "\n" +
+      extractFunction(visitorHtml, "normalizeHistoryEntries") + "\n" +
+      extractFunction(visitorHtml, "formatAxisDate") + "\n" +
+      extractFunction(visitorHtml, "computeSpanDays") + "\n" +
+      extractFunction(visitorHtml, "renderVisitorComparisonChart") + "\n" +
+      "return { sampleIndices, buildYAxisTicks, normalizeHistoryEntries, renderVisitorComparisonChart };"
+  )();
+
+  // Compression keeps exact first, exact last, and evenly spaced intermediates
+  assert.deepEqual(helpers.sampleIndices(5, 6), [0, 1, 2, 3, 4]);
+  const sampled = helpers.sampleIndices(100, 6);
+  assert.equal(sampled.length, 6);
+  assert.equal(sampled[0], 0);
+  assert.equal(sampled[sampled.length - 1], 99);
+  assert.deepEqual(sampled, [0, 20, 40, 59, 79, 99]);
+
+  // Y-axis ticks start at 0 with clean integers
+  const yTicks = helpers.buildYAxisTicks(5);
+  assert.equal(yTicks.ticks[0], 0);
+  assert.ok(yTicks.yMax >= 5);
+  assert.equal(yTicks.ticks[yTicks.ticks.length - 1], yTicks.yMax);
+
+  // Overlaid chart starts at (0, 0) in 1st quadrant and draws both series in one SVG
+  const seeded = JSON.parse(fs.readFileSync(path.join(root, "visitor-history.json"), "utf8"));
+  const entries = helpers.normalizeHistoryEntries(seeded);
+  const chart = helpers.renderVisitorComparisonChart(entries);
+  assert.equal(chart.coords[0].p.origin, true);
+  assert.equal(chart.coords[0].x, chart.bounds.originX);
+  assert.equal(chart.coords[0].yDaily, chart.bounds.originY);
+  assert.equal(chart.coords[0].ySession, chart.bounds.originY);
+  assert.match(chart.html, /class="line-daily"/);
+  assert.match(chart.html, /class="line-session"/);
+  assert.match(chart.html, /class="dot-overlap-outer"/);
+  assert.equal(chart.compressed, false);
+
+  // Large dataset (60 days) compresses visible dots while fitting within bounds
+  const manyEntries = Array.from({ length: 60 }, (_, i) => ({
+    date: "2026-01-" + String((i % 28) + 1).padStart(2, "0") + (i >= 28 ? "" : ""),
+    daily: (i % 7) + 1,
+    session: (i % 9) + 2,
+    dailyTotal: (i + 1) * 3,
+    sessionTotal: (i + 1) * 5
+  })).map((item, i) => {
+    const d = new Date(Date.UTC(2026, 0, 1 + i));
+    return {
+      ...item,
+      date: d.toISOString().slice(0, 10)
+    };
+  });
+  const bigChart = helpers.renderVisitorComparisonChart(manyEntries);
+  assert.equal(bigChart.compressed, true);
+  const lastCoord = bigChart.coords[bigChart.coords.length - 1];
+  assert.ok(Math.abs(lastCoord.x - (bigChart.bounds.originX + bigChart.bounds.innerW)) < 0.01);
 });
