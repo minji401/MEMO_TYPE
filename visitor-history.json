@@ -12,15 +12,8 @@
     },
     {
       "date": "2026-12-09",
-      "daily": 4,
-      "session": 5,
-      "dailyTotal": 9,
-      "sessionTotal": 10
-    },
-    {
-      "date": "2026-12-10",
-      "daily": 2,
-      "session": 2,
+      "daily": 6,
+      "session": 7,
       "dailyTotal": 11,
       "sessionTotal": 12
     }

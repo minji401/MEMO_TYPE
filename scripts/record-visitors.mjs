@@ -30,15 +30,14 @@ export function kstIsoString(date) {
 
 /**
  * Determine which KST calendar date a snapshot belongs to.
- * - For the scheduled 00:00 KST midnight run ("schedule"), subtract 6 hours so
- *   that even with GitHub Actions cron jitter (e.g. 00:05~01:30 KST), the
- *   snapshot is attributed to the day that just finished.
+ * - For the scheduled 00:00 KST run ("schedule"), attribute the snapshot to
+ *   the previous KST calendar date, regardless of GitHub Actions cron delays.
  * - For manual runs ("workflow_dispatch" or local), attribute to today in KST.
  */
 export function resolveRecordDate(now, eventName = "workflow_dispatch") {
   const d = now instanceof Date ? now : new Date();
   if (eventName === "schedule") {
-    return kstDateString(new Date(d.getTime() - 6 * 60 * 60 * 1000));
+    return kstDateString(new Date(d.getTime() - 24 * 60 * 60 * 1000));
   }
   return kstDateString(d);
 }

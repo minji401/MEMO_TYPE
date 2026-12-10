@@ -1100,10 +1100,12 @@ test("visitor history recording computes midnight KST daily diffs cleanly", () =
   assert.equal(parseVisitorBadgeSvg("<svg><text>Session</text><text>1,234</text></svg>"), 1234);
   assert.throws(() => parseVisitorBadgeSvg("<svg><text>error</text></svg>"));
 
-  // 2026-12-10 00:05 KST = 2026-12-09 15:05 UTC -> schedule records 2026-12-09
+  // Scheduled runs always record the previous KST date, even when delayed.
   assert.equal(resolveRecordDate(new Date("2026-12-09T15:05:00Z"), "schedule"), "2026-12-09");
-  // Even with 1.5h cron jitter (01:30 KST), schedule still records 2026-12-09
+  // Even with 1.5h cron jitter (01:30 KST), schedule records 2026-12-09
   assert.equal(resolveRecordDate(new Date("2026-12-09T16:30:00Z"), "schedule"), "2026-12-09");
+  // A heavily delayed run at 14:27 KST must still record the previous day.
+  assert.equal(resolveRecordDate(new Date("2026-12-10T05:27:18Z"), "schedule"), "2026-12-09");
   // Manual run at 2026-12-09 11:50 KST = 2026-12-09 02:50 UTC -> records 2026-12-09
   assert.equal(resolveRecordDate(new Date("2026-12-09T02:50:00Z"), "workflow_dispatch"), "2026-12-09");
 
