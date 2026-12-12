@@ -1011,6 +1011,18 @@ test("visitor count page is read-only while the main page tracks daily and sessi
     helpers.collectVisitorBadgeIds("https:", "minji401.github.io", local, session3, day2),
     ["minji401.MEMO_TYPE.daily_v1", "minji401.MEMO_TYPE.session_v1"]
   );
+  // Same tab kept open (or restored) across midnight: both increment, so
+  // session count never falls below daily count.
+  const day3 = new Date(2026, 11, 7, 0, 5, 0);
+  assert.deepEqual(
+    helpers.collectVisitorBadgeIds("https:", "minji401.github.io", local, session3, day3),
+    ["minji401.MEMO_TYPE.daily_v1", "minji401.MEMO_TYPE.session_v1"]
+  );
+  // Reload again the same day in that tab: neither increments
+  assert.deepEqual(
+    helpers.collectVisitorBadgeIds("https:", "minji401.github.io", local, session3, day3),
+    []
+  );
 });
 
 test("mypage practice, recite, and spot tables paginate 6 rows per page with fixed bottom controls", () => {

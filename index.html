@@ -7709,8 +7709,10 @@
         ids.push("minji401.MEMO_TYPE.daily_v1");
       }
       try {
-        if (!sessionStore || !sessionStore.getItem(sessionKey)) {
-          if (sessionStore) sessionStore.setItem(sessionKey, "1");
+        // Store the date so a tab kept open (or restored) across midnight
+        // starts a new session, keeping session count >= daily count.
+        if (!sessionStore || sessionStore.getItem(sessionKey) !== today) {
+          if (sessionStore) sessionStore.setItem(sessionKey, today);
           ids.push("minji401.MEMO_TYPE.session_v1");
         }
       } catch (e) {
