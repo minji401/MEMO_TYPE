@@ -6,6 +6,7 @@ import { fileURLToPath } from "url";
 import {
   parseVisitorBadgeSvg,
   resolveRecordDate,
+  shouldSkipRecord,
   applyVisitorSnapshot
 } from "../scripts/record-visitors.mjs";
 
@@ -1100,14 +1101,21 @@ test("visitor history recording computes midnight KST daily diffs cleanly", () =
   assert.equal(parseVisitorBadgeSvg("<svg><text>Session</text><text>1,234</text></svg>"), 1234);
   assert.throws(() => parseVisitorBadgeSvg("<svg><text>error</text></svg>"));
 
-  // Scheduled runs always record the previous KST date, even when delayed.
-  assert.equal(resolveRecordDate(new Date("2026-12-09T15:05:00Z"), "schedule"), "2026-12-09");
-  // Even with 1.5h cron jitter (01:30 KST), schedule records 2026-12-09
-  assert.equal(resolveRecordDate(new Date("2026-12-09T16:30:00Z"), "schedule"), "2026-12-09");
-  // A heavily delayed run at 14:27 KST must still record the previous day.
-  assert.equal(resolveRecordDate(new Date("2026-12-10T05:27:18Z"), "schedule"), "2026-12-09");
+  // The scheduled timestamp at 00:00 KST maps to the previous KST calendar date.
+  const scheduledAt = Date.parse("2026-12-09T15:00:00Z");
+  assert.equal(resolveRecordDate(new Date(scheduledAt), "schedule"), "2026-12-09");
   // Manual run at 2026-12-09 11:50 KST = 2026-12-09 02:50 UTC -> records 2026-12-09
   assert.equal(resolveRecordDate(new Date("2026-12-09T02:50:00Z"), "workflow_dispatch"), "2026-12-09");
+  // External on-time trigger: snaps to nearest KST midnight, tolerating early/late seconds.
+  assert.equal(resolveRecordDate(new Date("2026-12-11T15:00:03Z"), "midnight"), "2026-12-11");
+  assert.equal(resolveRecordDate(new Date("2026-12-11T14:59:57Z"), "midnight"), "2026-12-11");
+  assert.equal(resolveRecordDate(new Date("2026-12-11T15:20:00Z"), "midnight"), "2026-12-11");
+  // A late GitHub cron run (16:22 KST) must not overwrite an on-time midnight record.
+  const recorded = { entries: [{ date: "2026-12-11", dailyTotal: 15, sessionTotal: 15 }] };
+  assert.equal(shouldSkipRecord(recorded, "2026-12-11", "schedule"), true);
+  assert.equal(shouldSkipRecord(recorded, "2026-12-12", "schedule"), false);
+  assert.equal(shouldSkipRecord(recorded, "2026-12-11", "midnight"), false);
+  assert.equal(shouldSkipRecord(recorded, "2026-12-11", "workflow_dispatch"), false);
 
   // Starting from empty history (prior baseline = 0)
   const day1 = applyVisitorSnapshot({ entries: [] }, {
@@ -1161,6 +1169,8 @@ test("visitor history recording computes midnight KST daily diffs cleanly", () =
 
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/record-visitors.yml"), "utf8");
   assert.match(workflow, /cron:\s*"0 15 \* \* \*"/);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /inputs\.mode == 'midnight'/);
   assert.match(workflow, /node scripts\/record-visitors\.mjs/);
 });
 

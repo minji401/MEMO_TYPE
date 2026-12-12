@@ -30,16 +30,32 @@ export function kstIsoString(date) {
 
 /**
  * Determine which KST calendar date a snapshot belongs to.
- * - For the scheduled 00:00 KST run ("schedule"), attribute the snapshot to
- *   the previous KST calendar date, regardless of GitHub Actions cron delays.
- * - For manual runs ("workflow_dispatch" or local), attribute to today in KST.
+ * - "midnight": an on-time external trigger (cron-job.org etc.) fired around
+ *   00:00 KST. Snap to the nearest KST midnight and record the day that just
+ *   ended, so a few seconds early/late (or up to ±12h) still lands correctly.
+ * - "schedule": GitHub's own cron, which is often hours late. Attribute it to
+ *   the previous KST calendar date (fallback only, see shouldSkipRecord).
+ * - Anything else (manual workflow_dispatch / local run): today in KST.
  */
 export function resolveRecordDate(now, eventName = "workflow_dispatch") {
   const d = now instanceof Date ? now : new Date();
+  if (eventName === "midnight") {
+    return kstDateString(new Date(d.getTime() - 12 * 60 * 60 * 1000));
+  }
   if (eventName === "schedule") {
     return kstDateString(new Date(d.getTime() - 24 * 60 * 60 * 1000));
   }
   return kstDateString(d);
+}
+
+/**
+ * GitHub's delayed cron run is only a fallback: if the on-time midnight
+ * trigger already recorded that date, don't overwrite it with a late count.
+ */
+export function shouldSkipRecord(history, date, eventName) {
+  if (eventName !== "schedule") return false;
+  const entries = Array.isArray(history && history.entries) ? history.entries : [];
+  return entries.some((e) => e && e.date === date);
 }
 
 /**
@@ -144,6 +160,11 @@ async function main() {
   const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(customDate)
     ? customDate
     : resolveRecordDate(now, eventName);
+
+  if (!customDate && shouldSkipRecord(existing, targetDate, eventName)) {
+    console.log(`Skip: ${targetDate} was already recorded on time; ignoring delayed ${eventName} run.`);
+    return;
+  }
 
   const [dailyTotal, sessionTotal] = await Promise.all([
     fetchCount(DAILY_BADGE_URL),
