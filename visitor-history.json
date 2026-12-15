@@ -1,7 +1,7 @@
 {
   "timezone": "Asia/Seoul",
   "recordRule": "midnight_00_kst_diff",
-  "updatedAt": "2026-12-15T00:00:23+09:00",
+  "updatedAt": "2026-12-16T00:00:23+09:00",
   "entries": [
     {
       "date": "2026-12-08",
@@ -47,6 +47,13 @@
     },
     {
       "date": "2026-12-14",
+      "daily": 0,
+      "session": 0,
+      "dailyTotal": 16,
+      "sessionTotal": 16
+    },
+    {
+      "date": "2026-12-15",
       "daily": 0,
       "session": 0,
       "dailyTotal": 16,
