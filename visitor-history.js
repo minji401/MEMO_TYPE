@@ -2,7 +2,7 @@
 window.MEMOTYPE_VISITOR_HISTORY = {
   "timezone": "Asia/Seoul",
   "recordRule": "midnight_00_kst_diff",
-  "updatedAt": "2027-01-02T00:00:24+09:00",
+  "updatedAt": "2027-01-03T00:00:21+09:00",
   "entries": [
     {
       "date": "2026-12-08",
@@ -174,6 +174,13 @@ window.MEMOTYPE_VISITOR_HISTORY = {
     },
     {
       "date": "2027-01-01",
+      "daily": 0,
+      "session": 0,
+      "dailyTotal": 19,
+      "sessionTotal": 19
+    },
+    {
+      "date": "2027-01-02",
       "daily": 0,
       "session": 0,
       "dailyTotal": 19,
